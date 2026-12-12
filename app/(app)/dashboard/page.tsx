@@ -1,0 +1,132 @@
+import { prisma } from "@/lib/db/prisma";
+import { requirePageAuth } from "@/lib/auth/session";
+import { getSystemSettings, syncReservationStatuses, toTariffConfig } from "@/lib/db/helpers";
+import { isHappyHourNow } from "@/lib/tarif/hitungTarif";
+import { formatTanggalInputWITA, parseWITAToUtc } from "@/lib/format";
+import { AppShell } from "@/components/layout/AppShell";
+import { DashboardClient, type DashboardPayload } from "@/components/features/DashboardClient";
+
+export const dynamic = "force-dynamic";
+
+export default async function DashboardPage() {
+  const user = await requirePageAuth("dashboard:read");
+  const now = new Date();
+  await syncReservationStatuses(now);
+
+  const settings = await getSystemSettings();
+  const happyHourActive = isHappyHourNow(now, toTariffConfig(settings));
+
+  const tables = await prisma.mahjongTable.findMany({
+    where: { isActive: true },
+    orderBy: { number: "asc" },
+    include: {
+      reservations: {
+        where: {
+          status: { in: ["ACTIVE", "SCHEDULED"] },
+          endTime: { gt: now },
+        },
+        orderBy: { startTime: "asc" },
+        include: {
+          customer: { select: { fullName: true } },
+          transaction: { select: { id: true, code: true, status: true } },
+        },
+      },
+    },
+  });
+
+  const todayWitaStr = formatTanggalInputWITA(now);
+  const startOfDayUtc = parseWITAToUtc(todayWitaStr, "00:00");
+  const endOfDayUtc = new Date(startOfDayUtc.getTime() + 24 * 3600_000);
+
+  const todayPaid = await prisma.transaction.findMany({
+    where: {
+      status: "PAID",
+      paidAt: { gte: startOfDayUtc, lt: endOfDayUtc },
+    },
+    select: { totalAmount: true },
+  });
+
+  const formattedTables: DashboardPayload["tables"] = tables.map((t) => {
+    const activeRes = t.reservations.find(
+      (r) => r.startTime <= now && r.endTime > now && r.status !== "CANCELLED"
+    );
+    const nextRes = t.reservations.find((r) => r.startTime > now);
+    const computedStatus: "AVAILABLE" | "RENTED" | "MAINTENANCE" =
+      t.status === "MAINTENANCE"
+        ? "MAINTENANCE"
+        : activeRes
+          ? "RENTED"
+          : "AVAILABLE";
+
+    return {
+      id: t.id,
+      number: t.number,
+      name: t.name,
+      hourlyRate: t.hourlyRate,
+      dbStatus: t.status as "AVAILABLE" | "MAINTENANCE",
+      computedStatus,
+      maintenanceNote: t.maintenanceNote,
+      activeReservation: activeRes
+        ? {
+            id: activeRes.id,
+            code: activeRes.code,
+            customerName: activeRes.customer.fullName,
+            startTime: activeRes.startTime.toISOString(),
+            endTime: activeRes.endTime.toISOString(),
+            durationMinutes: activeRes.durationMinutes,
+            transactionId: activeRes.transaction?.id ?? null,
+            transactionCode: activeRes.transaction?.code ?? null,
+            transactionStatus: activeRes.transaction?.status ?? null,
+          }
+        : null,
+      nextReservation: nextRes
+        ? {
+            id: nextRes.id,
+            code: nextRes.code,
+            customerName: nextRes.customer.fullName,
+            startTime: nextRes.startTime.toISOString(),
+            endTime: nextRes.endTime.toISOString(),
+          }
+        : null,
+    };
+  });
+
+  const availableTables = formattedTables.filter((t) => t.computedStatus === "AVAILABLE");
+  const rentedTables = formattedTables.filter((t) => t.computedStatus === "RENTED");
+  const maintenanceTables = formattedTables.filter((t) => t.computedStatus === "MAINTENANCE");
+
+  const initialData: DashboardPayload = {
+    serverTimeMs: now.getTime(),
+    happyHourActive,
+    settings: {
+      regularRate: settings.regularRate,
+      happyHourRate: settings.happyHourRate,
+      happyHourStart: settings.happyHourStart,
+      happyHourEnd: settings.happyHourEnd,
+    },
+    stats: {
+      totalTables: formattedTables.length,
+      availableCount: availableTables.length,
+      rentedCount: rentedTables.length,
+      rentedNames: rentedTables.map((t) => t.name),
+      maintenanceCount: maintenanceTables.length,
+      maintenanceNames: maintenanceTables.map(
+        (t) => `${t.name}${t.maintenanceNote ? ` (${t.maintenanceNote})` : ""}`
+      ),
+      todayIncome: todayPaid.reduce((s, t) => s + t.totalAmount, 0),
+      todayPaidCount: todayPaid.length,
+    },
+    tables: formattedTables,
+  };
+
+  return (
+    <AppShell
+      user={user}
+      serverTimeMs={now.getTime()}
+      title="Dashboard & Ketersediaan Meja"
+      subtitle="Pantau status seluruh 8 meja Mahjong secara real-time"
+    >
+      <DashboardClient initialData={initialData} userRole={user.role} />
+    </AppShell>
+  );
+}
