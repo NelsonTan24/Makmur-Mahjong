@@ -13,7 +13,7 @@ const plusJakarta = localFont({
 export const metadata: Metadata = {
   title: "Makmur Mahjong — Sistem Internal Hotel Makmur Tarakan",
   description:
-    "Sistem manajemen penyewaan meja Mahjong internal yang terstruktur, anti double booking, dan nyaman dibaca oleh Pemilik maupun Kasir.",
+    "Sistem manajemen penyewaan meja Mahjong internal yang terstruktur, anti pemesanan ganda, dan nyaman digunakan oleh Pemilik maupun Kasir.",
   manifest: "/manifest.json",
   icons: {
     icon: "/icon.svg",

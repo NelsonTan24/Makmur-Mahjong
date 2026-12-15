@@ -61,6 +61,7 @@ export default async function PemesananPage({
     status: r.status as ReservationItem["status"],
     tariffLabel: r.tariffLabel,
     estimatedTotal: r.estimatedTotal,
+    notes: r.notes,
     cancelReason: r.cancelReason,
     cancelRequestStatus: r.cancelRequestStatus as ReservationItem["cancelRequestStatus"],
     cancelRequestedAt: r.cancelRequestedAt ? r.cancelRequestedAt.toISOString() : null,
@@ -75,7 +76,7 @@ export default async function PemesananPage({
       user={user}
       serverTimeMs={now.getTime()}
       title="Pemesanan & Penjadwalan"
-      subtitle="Catat reservasi meja dengan validasi anti double booking otomatis"
+      subtitle="Catat reservasi meja dengan validasi anti pemesanan ganda otomatis"
     >
       <PemesananClient
         initialReservations={reservations.map(mapItem)}

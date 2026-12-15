@@ -28,8 +28,8 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("Cancellation & 24-Hour Owner-Only Policy", () => {
-  it("allows Cashier direct cancel >= 24h and frees slot for rebooking", async () => {
+describe("Cancellation Policy (Owner & Cashier)", () => {
+  it("allows Cashier direct cancel and frees slot for rebooking", async () => {
     const owner = await prisma.user.findUniqueOrThrow({ where: { username: "hendra" } });
     const cashier = await prisma.user.findUniqueOrThrow({ where: { username: "budi" } });
     const cust1 = await prisma.customer.findUniqueOrThrow({ where: { code: "CUST-001" } });
@@ -76,7 +76,7 @@ describe("Cancellation & 24-Hour Owner-Only Policy", () => {
     expect(rebooked.reservation.status).toBe("SCHEDULED");
   });
 
-  it("blocks Cashier and Manager from cancelling or approving < 24h, while allowing Owner", async () => {
+  it("allows both Cashier and Owner to cancel < 24h while blocking GAME_MASTER", async () => {
     const owner = await prisma.user.findUniqueOrThrow({ where: { username: "hendra" } });
     const cashier = await prisma.user.findUniqueOrThrow({ where: { username: "budi" } });
     const cust1 = await prisma.customer.findUniqueOrThrow({ where: { code: "CUST-001" } });
@@ -97,29 +97,18 @@ describe("Cancellation & 24-Hour Owner-Only Policy", () => {
 
     const tenHoursBefore = new Date(created.reservation.startTime.getTime() - 10 * 3600_000);
 
-    // Cashier blocked < 24h
+    // GAME_MASTER is blocked from cancelling
     await expect(
       directCancelReservation({
         reservationId: created.reservation.id,
         actorUserId: cashier.id,
-        actorRole: "CASHIER",
-        reason: "Kasir coba batal < 24j",
-        now: tenHoursBefore,
-      })
-    ).rejects.toMatchObject({ status: 403, code: "UNDER_24H_OWNER_ONLY" });
-
-    // Manager blocked < 24h
-    await expect(
-      directCancelReservation({
-        reservationId: created.reservation.id,
-        actorUserId: cashier.id,
-        actorRole: "MANAGER",
-        reason: "Manajer coba batal < 24j",
+        actorRole: "GAME_MASTER",
+        reason: "Game master coba batal",
         now: tenHoursBefore,
       })
     ).rejects.toBeInstanceOf(CancellationError);
 
-    // Simulate a pending cancel request on this reservation; Cashier cannot approve < 24h
+    // Cashier CAN approve cancel request < 24h
     await prisma.reservation.update({
       where: { id: created.reservation.id },
       data: {
@@ -129,26 +118,15 @@ describe("Cancellation & 24-Hour Owner-Only Policy", () => {
       },
     });
 
-    await expect(
-      reviewCancelRequest({
-        reservationId: created.reservation.id,
-        actorUserId: cashier.id,
-        actorRole: "CASHIER",
-        decision: "APPROVE",
-        now: tenHoursBefore,
-      })
-    ).rejects.toMatchObject({ status: 403, code: "UNDER_24H_OWNER_ONLY" });
-
-    // Owner CAN approve & cancel < 24h
-    const ownerApproved = await reviewCancelRequest({
+    const cashierApproved = await reviewCancelRequest({
       reservationId: created.reservation.id,
-      actorUserId: owner.id,
-      actorRole: "OWNER",
+      actorUserId: cashier.id,
+      actorRole: "CASHIER",
       decision: "APPROVE",
       now: tenHoursBefore,
     });
-    expect(ownerApproved.status).toBe("CANCELLED");
-    expect(ownerApproved.cancelRequestStatus).toBe("APPROVED");
+    expect(cashierApproved.status).toBe("CANCELLED");
+    expect(cashierApproved.cancelRequestStatus).toBe("APPROVED");
 
     // Verify Owner direct cancel < 24h works too
     const nextDayStr = formatTanggalInputWITA(
@@ -171,7 +149,7 @@ describe("Cancellation & 24-Hour Owner-Only Policy", () => {
       reservationId: created2.reservation.id,
       actorUserId: owner.id,
       actorRole: "OWNER",
-      reason: "Owner setujui pembatalan darurat",
+      reason: "Pemilik setujui pembatalan",
       now: fiveHoursBefore,
     });
     expect(ownerDirect.status).toBe("CANCELLED");

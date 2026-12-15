@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Search, Users, MessageCircle, Trash2 } from "lucide-react";
+import { Search, Users, Edit3 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
@@ -12,7 +12,6 @@ import {
   formatJamWITA,
   formatRupiah,
   formatTanggalWITA,
-  normalizePhone,
 } from "@/lib/format";
 import { can, type RoleType } from "@/lib/auth/permissions";
 
@@ -74,12 +73,19 @@ export function PelangganClient({
   const [address, setAddress] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // Modal Ubah Pelanggan (DFD Proses 2.0)
+  const [editTarget, setEditTarget] = useState<CustomerRow | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editAddress, setEditAddress] = useState("");
+  const [editSubmitting, setEditSubmitting] = useState(false);
+
   // Riwayat Drawer/Modal
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyData, setHistoryData] = useState<CustomerHistory | null>(null);
 
-  const canDelete = can(userRole, "customer:delete");
+  const canWrite = can(userRole, "customer:write");
 
   const fetchCustomers = useCallback(async () => {
     const params = new URLSearchParams({
@@ -135,6 +141,43 @@ export function PelangganClient({
     }
   };
 
+  const openEditModal = (c: CustomerRow) => {
+    setEditTarget(c);
+    setEditName(c.fullName);
+    setEditPhone(c.phone);
+    setEditAddress(c.address ?? "");
+  };
+
+  const handleUpdateCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setEditSubmitting(true);
+    try {
+      const res = await fetch(`/api/customers/${editTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: editName,
+          phone: editPhone,
+          address: editAddress.trim() || null,
+        }),
+      });
+      const json = (await res.json()) as { error?: string; customer?: CustomerRow };
+      if (!res.ok) {
+        showToast(json.error ?? "Gagal memperbarui data pelanggan.", "error");
+        return;
+      }
+      showToast(
+        `Data pelanggan ${json.customer?.fullName ?? editName} berhasil diperbarui.`,
+        "success"
+      );
+      setEditTarget(null);
+      await fetchCustomers();
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
+
   const openHistory = async (custId: string) => {
     setHistoryOpen(true);
     setHistoryLoading(true);
@@ -152,26 +195,16 @@ export function PelangganClient({
     }
   };
 
-  const handleDeleteCustomer = async (c: CustomerRow) => {
-    const res = await fetch(`/api/customers/${c.id}`, { method: "DELETE" });
-    if (res.ok) {
-      showToast(`Pelanggan ${c.fullName} dihapus.`, "success");
-      await fetchCustomers();
-    } else {
-      showToast("Gagal menghapus pelanggan.", "error");
-    }
-  };
-
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-      {/* Left Table Section (Frame 08) */}
+      {/* Left Table Section */}
       <section className="xl:col-span-8 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 max-w-sm">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
             <input
               type="search"
-              placeholder="Cari nama atau nomor HP pelanggan..."
+              placeholder="Cari nama atau nomor telepon pelanggan..."
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -205,68 +238,50 @@ export function PelangganClient({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line-subtle">
-                  {customers.map((c) => {
-                    const wa = normalizePhone(c.phone).waNumber;
-                    return (
-                      <tr key={c.id} className="hover:bg-muted/50">
-                        <td className="px-3 py-3.5">
-                          <div className="font-bold text-ink">{c.fullName}</div>
-                          <div className="mt-0.5 text-[11px] font-semibold text-ink-muted">
-                            {c.code}
-                          </div>
-                        </td>
-                        <td className="px-3 py-3.5 font-semibold text-ink whitespace-nowrap">
-                          {c.phone}
-                        </td>
-                        <td className="px-3 py-3.5">
-                          {c.address ? (
-                            <span className="font-medium text-ink">
-                              {c.address}
-                            </span>
-                          ) : (
-                            <span className="italic text-ink-muted">
-                              Tidak diisi
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-3.5 text-right font-extrabold text-ink whitespace-nowrap">
-                          {c.totalVisits} Kali
-                        </td>
-                        <td className="px-3 py-3.5 text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                  {customers.map((c) => (
+                    <tr key={c.id} className="hover:bg-muted/50">
+                      <td className="px-3 py-3.5">
+                        <div className="font-bold text-ink">{c.fullName}</div>
+                        <div className="mt-0.5 text-[11px] font-semibold text-ink-muted">
+                          {c.code}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3.5 font-semibold text-ink whitespace-nowrap">
+                        {c.phone}
+                      </td>
+                      <td className="px-3 py-3.5">
+                        {c.address ? (
+                          <span className="font-medium text-ink">{c.address}</span>
+                        ) : (
+                          <span className="italic text-ink-muted">Tidak diisi</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3.5 text-right font-extrabold text-ink whitespace-nowrap">
+                        {c.totalVisits} Kali
+                      </td>
+                      <td className="px-3 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          {canWrite && (
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => void openHistory(c.id)}
+                              onClick={() => openEditModal(c)}
                             >
-                              Riwayat
+                              <Edit3 className="h-3.5 w-3.5" />
+                              Ubah
                             </Button>
-                            <a
-                              href={`https://wa.me/${wa}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title={`Chat WhatsApp ${c.fullName}`}
-                              aria-label={`Chat WhatsApp ${c.fullName}`}
-                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-avail-border bg-surface text-avail-border hover:bg-avail-bg"
-                            >
-                              <MessageCircle className="h-3.5 w-3.5" />
-                            </a>
-                            {canDelete && (
-                              <button
-                                type="button"
-                                title="Hapus pelanggan"
-                                aria-label={`Hapus ${c.fullName}`}
-                                onClick={() => void handleDeleteCustomer(c)}
-                                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-line-input bg-surface text-ink-muted hover:border-rented-border hover:bg-rented-bg hover:text-danger"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void openHistory(c.id)}
+                          >
+                            Riwayat
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -281,12 +296,12 @@ export function PelangganClient({
         </div>
       </section>
 
-      {/* Right Add Customer Card (Frame 08) */}
+      {/* Right Add Customer Card */}
       <section className="xl:col-span-4">
         <div className="rounded-2xl border border-line-subtle bg-surface p-6 shadow-[var(--shadow-raised)]">
           <h2 className="text-lg font-extrabold text-ink">Tambah Pelanggan Baru</h2>
           <p className="mt-1 text-xs text-ink-secondary">
-            Cukup masukkan nama dan nomor HP. Alamat boleh dikosongkan.
+            Cukup masukkan nama dan nomor telepon. Alamat boleh dikosongkan.
           </p>
 
           <form onSubmit={(e) => void handleAddCustomer(e)} className="mt-5 space-y-4">
@@ -307,7 +322,7 @@ export function PelangganClient({
 
             <div>
               <label className="mb-1.5 block text-xs font-bold text-ink">
-                Nomor Telepon / WhatsApp <span className="text-danger">*</span>
+                Nomor Telepon <span className="text-danger">*</span>
               </label>
               <input
                 type="tel"
@@ -343,6 +358,63 @@ export function PelangganClient({
         </div>
       </section>
 
+      {/* Modal: Ubah Data Pelanggan */}
+      <Modal
+        open={editTarget !== null}
+        onClose={() => setEditTarget(null)}
+        title={`Ubah Data Pelanggan — ${editTarget?.code ?? ""}`}
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={(e) => void handleUpdateCustomer(e)} className="space-y-4">
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-ink">
+              Nama Lengkap Pelanggan <span className="text-danger">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-line-input bg-surface px-3.5 text-sm text-ink focus:border-brand focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-ink">
+              Nomor Telepon <span className="text-danger">*</span>
+            </label>
+            <input
+              type="tel"
+              required
+              minLength={9}
+              value={editPhone}
+              onChange={(e) => setEditPhone(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-line-input bg-surface px-3.5 text-sm text-ink focus:border-brand focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-ink">
+              Alamat (Opsional)
+            </label>
+            <textarea
+              rows={3}
+              value={editAddress}
+              onChange={(e) => setEditAddress(e.target.value)}
+              placeholder="Boleh dikosongkan"
+              className="w-full rounded-xl border border-line-input bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setEditTarget(null)}>
+              Batal
+            </Button>
+            <Button type="submit" loading={editSubmitting}>
+              Simpan Perubahan
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
       {/* Modal: Riwayat Sewa Pelanggan */}
       <Modal
         open={historyOpen}
@@ -358,7 +430,7 @@ export function PelangganClient({
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-3 rounded-xl border border-line-subtle bg-muted p-3.5 text-xs">
               <div>
-                <div className="text-ink-secondary">Nomor HP</div>
+                <div className="text-ink-secondary">Nomor Telepon</div>
                 <div className="mt-0.5 font-bold text-ink">
                   {historyData.phone}
                 </div>

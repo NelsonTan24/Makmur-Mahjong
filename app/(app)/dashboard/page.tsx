@@ -48,15 +48,23 @@ export default async function DashboardPage() {
 
   const formattedTables: DashboardPayload["tables"] = tables.map((t) => {
     const activeRes = t.reservations.find(
-      (r) => r.startTime <= now && r.endTime > now && r.status !== "CANCELLED"
+      (r) =>
+        r.startTime <= now &&
+        r.endTime > now &&
+        r.status !== "CANCELLED" &&
+        r.status !== "NO_SHOW"
     );
-    const nextRes = t.reservations.find((r) => r.startTime > now);
-    const computedStatus: "AVAILABLE" | "RENTED" | "MAINTENANCE" =
+    const nextRes = t.reservations.find(
+      (r) => r.startTime > now && r.status === "SCHEDULED"
+    );
+    const computedStatus: "AVAILABLE" | "RESERVED" | "RENTED" | "MAINTENANCE" =
       t.status === "MAINTENANCE"
         ? "MAINTENANCE"
         : activeRes
           ? "RENTED"
-          : "AVAILABLE";
+          : nextRes
+            ? "RESERVED"
+            : "AVAILABLE";
 
     return {
       id: t.id,
@@ -74,6 +82,7 @@ export default async function DashboardPage() {
             startTime: activeRes.startTime.toISOString(),
             endTime: activeRes.endTime.toISOString(),
             durationMinutes: activeRes.durationMinutes,
+            notes: activeRes.notes,
             transactionId: activeRes.transaction?.id ?? null,
             transactionCode: activeRes.transaction?.code ?? null,
             transactionStatus: activeRes.transaction?.status ?? null,
@@ -86,12 +95,14 @@ export default async function DashboardPage() {
             customerName: nextRes.customer.fullName,
             startTime: nextRes.startTime.toISOString(),
             endTime: nextRes.endTime.toISOString(),
+            notes: nextRes.notes,
           }
         : null,
     };
   });
 
   const availableTables = formattedTables.filter((t) => t.computedStatus === "AVAILABLE");
+  const reservedTables = formattedTables.filter((t) => t.computedStatus === "RESERVED");
   const rentedTables = formattedTables.filter((t) => t.computedStatus === "RENTED");
   const maintenanceTables = formattedTables.filter((t) => t.computedStatus === "MAINTENANCE");
 
@@ -107,6 +118,9 @@ export default async function DashboardPage() {
     stats: {
       totalTables: formattedTables.length,
       availableCount: availableTables.length,
+      availableNames: availableTables.map((t) => t.name),
+      reservedCount: reservedTables.length,
+      reservedNames: reservedTables.map((t) => t.name),
       rentedCount: rentedTables.length,
       rentedNames: rentedTables.map((t) => t.name),
       maintenanceCount: maintenanceTables.length,
@@ -123,8 +137,8 @@ export default async function DashboardPage() {
     <AppShell
       user={user}
       serverTimeMs={now.getTime()}
-      title="Dashboard & Ketersediaan Meja"
-      subtitle="Pantau status seluruh 8 meja Mahjong secara real-time"
+      title="Dasbor & Ketersediaan Meja"
+      subtitle="Pantau kondisi seluruh meja Mahjong secara langsung dari basis data"
     >
       <DashboardClient initialData={initialData} userRole={user.role} />
     </AppShell>

@@ -24,7 +24,7 @@ async function main() {
       weekendOpen: "10:00",
       weekendClose: "23:00",
       minDurationMinutes: 60,
-      durationStepMinutes: 30,
+      durationStepMinutes: 60,
     },
   });
 

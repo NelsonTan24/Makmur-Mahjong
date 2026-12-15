@@ -3,7 +3,10 @@ import { prisma } from "@/lib/db/prisma";
 import { requireApiAuth } from "@/lib/auth/session";
 import { syncReservationStatuses } from "@/lib/db/helpers";
 import { createReservationSchema } from "@/lib/validators/schemas";
-import { BookingError, createReservationAtomic } from "@/lib/services/reservation-service";
+import {
+  BookingError,
+  createMultiTableReservationsAtomic,
+} from "@/lib/services/reservation-service";
 import { parseWITAToUtc } from "@/lib/format";
 
 export async function GET(req: NextRequest) {
@@ -86,8 +89,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await createReservationAtomic({
-      ...parsed.data,
+    const result = await createMultiTableReservationsAtomic({
+      customerId: parsed.data.customerId,
+      tableIds: parsed.data.tableIds,
+      date: parsed.data.date,
+      startTime: parsed.data.startTime,
+      durationMinutes: parsed.data.durationMinutes,
+      notes: parsed.data.notes,
       actorUserId: auth.user.id,
     });
 

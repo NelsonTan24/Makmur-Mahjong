@@ -97,4 +97,31 @@ describe("validateOperatingHours & formatting", () => {
       waNumber: "6281254008812",
     });
   });
+
+  it("enforces hourly reservation durations and supports multi-table + notes schema", async () => {
+    const { createReservationSchema } = await import("@/lib/validators/schemas");
+
+    const invalid30 = createReservationSchema.safeParse({
+      customerId: "cust-1",
+      tableIds: ["tbl-1"],
+      date: "2026-12-20",
+      startTime: "14:00",
+      durationMinutes: 90,
+    });
+    expect(invalid30.success).toBe(false);
+
+    const validMulti = createReservationSchema.safeParse({
+      customerId: "cust-1",
+      tableIds: ["tbl-1", "tbl-2"],
+      date: "2026-12-20",
+      startTime: "14:00",
+      durationMinutes: 120,
+      notes: "Rombongan keluarga, 2 meja bersebelahan",
+    });
+    expect(validMulti.success).toBe(true);
+    if (validMulti.success) {
+      expect(validMulti.data.tableIds).toEqual(["tbl-1", "tbl-2"]);
+      expect(validMulti.data.notes).toBe("Rombongan keluarga, 2 meja bersebelahan");
+    }
+  });
 });

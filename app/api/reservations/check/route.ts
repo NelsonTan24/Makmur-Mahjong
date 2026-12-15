@@ -3,13 +3,23 @@ import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/session";
 import { BookingError, checkAvailabilityAndPrice } from "@/lib/services/reservation-service";
 
-const checkSchema = z.object({
-  tableId: z.string().min(1),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/),
-  durationMinutes: z.coerce.number().int().min(30).max(720),
-  excludeReservationId: z.string().optional(),
-});
+const checkSchema = z
+  .object({
+    tableId: z.string().min(1).optional(),
+    tableIds: z.array(z.string().min(1)).optional(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    startTime: z.string().regex(/^\d{2}:\d{2}$/),
+    durationMinutes: z.coerce
+      .number()
+      .int()
+      .min(60, "Durasi minimal 1 jam.")
+      .max(720, "Durasi maksimal 12 jam.")
+      .refine((v) => v % 60 === 0, "Durasi harus kelipatan 1 jam."),
+    excludeReservationId: z.string().optional(),
+  })
+  .refine((d) => (d.tableIds && d.tableIds.length > 0) || Boolean(d.tableId), {
+    message: "Minimal satu meja wajib dipilih.",
+  });
 
 export async function POST(req: NextRequest) {
   const auth = await requireApiAuth("reservation:read");
@@ -20,7 +30,11 @@ export async function POST(req: NextRequest) {
     const parsed = checkSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Parameter pengecekan jadwal tidak lengkap." },
+        {
+          error:
+            parsed.error.issues[0]?.message ??
+            "Parameter pengecekan jadwal tidak lengkap.",
+        },
         { status: 400 }
       );
     }
