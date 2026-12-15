@@ -85,7 +85,22 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
   const tokenHash = hashToken(rawToken);
   const session = await prisma.session.findUnique({
     where: { tokenHash },
-    include: { user: true },
+    select: {
+      id: true,
+      expiresAt: true,
+      lastActivityAt: true,
+      user: {
+        select: {
+          id: true,
+          code: true,
+          fullName: true,
+          username: true,
+          role: true,
+          isActive: true,
+          mustChangePassword: true,
+        },
+      },
+    },
   });
 
   if (!session) return null;
@@ -100,12 +115,14 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
     return null;
   }
 
-  // Refresh activity timestamp throttled (only write if > 60s old)
+  // Refresh activity timestamp throttled & non-blocking (only write if > 60s old)
   if (now.getTime() - session.lastActivityAt.getTime() > 60_000) {
-    await prisma.session.update({
-      where: { id: session.id },
-      data: { lastActivityAt: now },
-    });
+    void prisma.session
+      .update({
+        where: { id: session.id },
+        data: { lastActivityAt: now },
+      })
+      .catch(() => {});
   }
 
   return {

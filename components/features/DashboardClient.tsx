@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Star,
@@ -102,6 +102,7 @@ export function DashboardClient({
   const [maintTarget, setMaintTarget] = useState<DashboardTableItem | null>(null);
   const [maintNote, setMaintNote] = useState("");
   const [maintSubmitting, setMaintSubmitting] = useState(false);
+  const [togglingTableId, setTogglingTableId] = useState<string | null>(null);
 
   // Manage Tables Modal (Pemilik)
   const [manageOpen, setManageOpen] = useState(false);
@@ -128,17 +129,21 @@ export function DashboardClient({
     }
   }, []);
 
-  // Poll every 15s + local 1s countdown tick
+  // Poll every 15s (paused while tab is hidden) instead of re-rendering every 1s
   useEffect(() => {
     const poll = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       void refreshData();
     }, 15_000);
-    const tick = setInterval(() => {
-      setNowMs((prev) => prev + 1000);
-    }, 1000);
+    const onVisible = () => {
+      if (!document.hidden) {
+        void refreshData();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearInterval(poll);
-      clearInterval(tick);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refreshData]);
 
@@ -167,18 +172,24 @@ export function DashboardClient({
   };
 
   const handleSetAvailable = async (table: DashboardTableItem) => {
-    const res = await fetch(`/api/tables/${table.id}/status`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "AVAILABLE" }),
-    });
-    const json = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      showToast(json.error ?? "Gagal mengaktifkan meja.", "error");
-      return;
+    if (togglingTableId === table.id) return;
+    setTogglingTableId(table.id);
+    try {
+      const res = await fetch(`/api/tables/${table.id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "AVAILABLE" }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        showToast(json.error ?? "Gagal mengaktifkan meja.", "error");
+        return;
+      }
+      showToast(`${table.name} diperbarui menjadi Tersedia.`, "success");
+      await refreshData();
+    } finally {
+      setTogglingTableId(null);
     }
-    showToast(`${table.name} diperbarui menjadi Tersedia.`, "success");
-    await refreshData();
   };
 
   const handleAddTable = async (e: React.FormEvent) => {
@@ -207,53 +218,60 @@ export function DashboardClient({
     }
   };
 
-  const filteredTables = data.tables.filter((t) =>
-    filter === "ALL" ? true : t.computedStatus === filter
+  const filteredTables = useMemo(
+    () =>
+      data.tables.filter((t) =>
+        filter === "ALL" ? true : t.computedStatus === filter
+      ),
+    [data.tables, filter]
   );
 
   // Real-time table condition summary derived directly from database state
-  const tableConditionItems = [
-    {
-      key: "available",
-      tone: "green" as const,
-      label: "Tersedia",
-      count: data.stats.availableCount,
-      detail:
-        data.stats.availableNames.length > 0
-          ? data.stats.availableNames.join(", ")
-          : "Tidak ada meja kosong saat ini",
-    },
-    {
-      key: "reserved",
-      tone: "blue" as const,
-      label: "Dipesan",
-      count: data.stats.reservedCount,
-      detail:
-        data.stats.reservedNames.length > 0
-          ? data.stats.reservedNames.join(", ")
-          : "Tidak ada meja berstatus dipesan",
-    },
-    {
-      key: "rented",
-      tone: "red" as const,
-      label: "Sedang Digunakan",
-      count: data.stats.rentedCount,
-      detail:
-        data.stats.rentedNames.length > 0
-          ? data.stats.rentedNames.join(", ")
-          : "Tidak ada meja yang sedang digunakan",
-    },
-    {
-      key: "maintenance",
-      tone: "amber" as const,
-      label: "Perawatan",
-      count: data.stats.maintenanceCount,
-      detail:
-        data.stats.maintenanceNames.length > 0
-          ? data.stats.maintenanceNames.join(", ")
-          : "Semua meja siap pakai",
-    },
-  ];
+  const tableConditionItems = useMemo(
+    () => [
+      {
+        key: "available",
+        tone: "green" as const,
+        label: "Tersedia",
+        count: data.stats.availableCount,
+        detail:
+          data.stats.availableNames.length > 0
+            ? data.stats.availableNames.join(", ")
+            : "Tidak ada meja kosong saat ini",
+      },
+      {
+        key: "reserved",
+        tone: "blue" as const,
+        label: "Dipesan",
+        count: data.stats.reservedCount,
+        detail:
+          data.stats.reservedNames.length > 0
+            ? data.stats.reservedNames.join(", ")
+            : "Tidak ada meja berstatus dipesan",
+      },
+      {
+        key: "rented",
+        tone: "red" as const,
+        label: "Sedang Digunakan",
+        count: data.stats.rentedCount,
+        detail:
+          data.stats.rentedNames.length > 0
+            ? data.stats.rentedNames.join(", ")
+            : "Tidak ada meja yang sedang digunakan",
+      },
+      {
+        key: "maintenance",
+        tone: "amber" as const,
+        label: "Perawatan",
+        count: data.stats.maintenanceCount,
+        detail:
+          data.stats.maintenanceNames.length > 0
+            ? data.stats.maintenanceNames.join(", ")
+            : "Semua meja siap pakai",
+      },
+    ],
+    [data.stats]
+  );
 
   return (
     <div className="space-y-6">
@@ -645,6 +663,7 @@ export function DashboardClient({
                       fullWidth
                       size="sm"
                       className="min-h-[42px]"
+                      loading={togglingTableId === table.id}
                       onClick={() => void handleSetAvailable(table)}
                     >
                       Tandai Tersedia

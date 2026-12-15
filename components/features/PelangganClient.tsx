@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Search, Users, Edit3 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Card";
@@ -64,8 +64,11 @@ export function PelangganClient({
   const [customers, setCustomers] = useState<CustomerRow[]>(initialCustomers);
   const [totalItems, setTotalItems] = useState(initialTotal);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [totalPages, setTotalPages] = useState(Math.max(1, Math.ceil(initialTotal / 15)));
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const isInitialMount = useRef(true);
+  const fetchAbortRef = useRef<AbortController | null>(null);
 
   // Form Tambah Pelanggan
   const [fullName, setFullName] = useState("");
@@ -87,26 +90,46 @@ export function PelangganClient({
 
   const canWrite = can(userRole, "customer:write");
 
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
   const fetchCustomers = useCallback(async () => {
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
     const params = new URLSearchParams({
-      q: query,
+      q: debouncedQuery,
       page: String(page),
     });
-    const res = await fetch(`/api/customers?${params.toString()}`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
-      const json = (await res.json()) as {
-        customers: CustomerRow[];
-        pagination: { totalItems: number; totalPages: number };
-      };
-      setCustomers(json.customers);
-      setTotalItems(json.pagination.totalItems);
-      setTotalPages(json.pagination.totalPages);
+    try {
+      const res = await fetch(`/api/customers?${params.toString()}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          customers: CustomerRow[];
+          pagination: { totalItems: number; totalPages: number };
+        };
+        setCustomers(json.customers);
+        setTotalItems(json.pagination.totalItems);
+        setTotalPages(json.pagination.totalPages);
+      }
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        // ignore transient errors
+      }
     }
-  }, [query, page]);
+  }, [debouncedQuery, page]);
 
   useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
     void fetchCustomers();
   }, [fetchCustomers]);
 

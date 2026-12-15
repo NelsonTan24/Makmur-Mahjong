@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Plus, Search, Wallet, Check, X } from "lucide-react";
 import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
@@ -85,6 +85,9 @@ export function BukuKasClient({
   const [month, setMonth] = useState(initialMonth);
   const [typeFilter, setTypeFilter] = useState<"ALL" | "DEBIT" | "KREDIT">("ALL");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const isInitialMount = useRef(true);
+  const fetchAbortRef = useRef<AbortController | null>(null);
 
   // Modal: Pemasukan Lain (Debit)
   const [debitOpen, setDebitOpen] = useState(false);
@@ -106,22 +109,42 @@ export function BukuKasClient({
   const baseYear = Number(initialMonth.slice(0, 4)) || 2026;
   const yearOptions = [baseYear - 1, baseYear, baseYear + 1];
 
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const fetchCashbook = useCallback(async () => {
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
     const params = new URLSearchParams({
       month,
       type: typeFilter,
-      q: search,
+      q: debouncedSearch,
     });
-    const res = await fetch(`/api/cashbook?${params.toString()}`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
-      const json = (await res.json()) as CashbookPayload;
-      setData(json);
+    try {
+      const res = await fetch(`/api/cashbook?${params.toString()}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        const json = (await res.json()) as CashbookPayload;
+        setData(json);
+      }
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        // ignore transient errors
+      }
     }
-  }, [month, typeFilter, search]);
+  }, [month, typeFilter, debouncedSearch]);
 
   useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
     void fetchCashbook();
   }, [fetchCashbook]);
 

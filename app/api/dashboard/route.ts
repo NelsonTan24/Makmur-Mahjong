@@ -12,42 +12,44 @@ export async function GET() {
   const now = new Date();
   await syncReservationStatuses(now);
 
-  const settings = await getSystemSettings();
-  const tariffConfig = toTariffConfig(settings);
-  const happyHourActive = isHappyHourNow(now, tariffConfig);
-
-  const tables = await prisma.mahjongTable.findMany({
-    where: { isActive: true },
-    orderBy: { number: "asc" },
-    include: {
-      reservations: {
-        where: {
-          status: { in: ["ACTIVE", "SCHEDULED"] },
-          endTime: { gt: now },
-        },
-        orderBy: { startTime: "asc" },
-        include: {
-          customer: { select: { id: true, fullName: true, phone: true } },
-          transaction: { select: { id: true, code: true, status: true, totalAmount: true } },
-        },
-      },
-    },
-  });
-
-  // Today's income in WITA
+  // Today's income range in WITA
   const todayWitaStr = formatTanggalInputWITA(now);
   const startOfDayUtc = parseWITAToUtc(todayWitaStr, "00:00");
   const endOfDayUtc = new Date(startOfDayUtc.getTime() + 24 * 60 * 60 * 1000);
 
-  const todayPaid = await prisma.transaction.findMany({
-    where: {
-      status: "PAID",
-      paidAt: { gte: startOfDayUtc, lt: endOfDayUtc },
-    },
-    select: { totalAmount: true },
-  });
+  const [settings, tables, todayPaidAgg] = await Promise.all([
+    getSystemSettings(),
+    prisma.mahjongTable.findMany({
+      where: { isActive: true },
+      orderBy: { number: "asc" },
+      include: {
+        reservations: {
+          where: {
+            status: { in: ["ACTIVE", "SCHEDULED"] },
+            endTime: { gt: now },
+          },
+          orderBy: { startTime: "asc" },
+          include: {
+            customer: { select: { id: true, fullName: true, phone: true } },
+            transaction: { select: { id: true, code: true, status: true, totalAmount: true } },
+          },
+        },
+      },
+    }),
+    prisma.transaction.aggregate({
+      where: {
+        status: "PAID",
+        paidAt: { gte: startOfDayUtc, lt: endOfDayUtc },
+      },
+      _sum: { totalAmount: true },
+      _count: { _all: true },
+    }),
+  ]);
 
-  const todayIncome = todayPaid.reduce((sum, t) => sum + t.totalAmount, 0);
+  const tariffConfig = toTariffConfig(settings);
+  const happyHourActive = isHappyHourNow(now, tariffConfig);
+  const todayIncome = todayPaidAgg._sum.totalAmount ?? 0;
+  const todayPaidCount = todayPaidAgg._count._all;
 
   const formattedTables = tables.map((t) => {
     const activeRes = t.reservations.find(
@@ -132,7 +134,7 @@ export async function GET() {
         (t) => `${t.name}${t.maintenanceNote ? ` (${t.maintenanceNote})` : ""}`
       ),
       todayIncome,
-      todayPaidCount: todayPaid.length,
+      todayPaidCount,
     },
     tables: formattedTables,
   });

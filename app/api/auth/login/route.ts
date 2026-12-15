@@ -80,26 +80,29 @@ export async function POST(req: NextRequest) {
     }
 
     clearIpFailures(ip);
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-        lastLoginAt: now,
-      },
-    });
-
     const isHttps =
       req.headers.get("x-forwarded-proto") === "https" ||
       req.nextUrl.protocol === "https:";
-    await createSession(user.id, isHttps);
-    await writeAuditLog({
+
+    await Promise.all([
+      prisma.user.update({
+        where: { id: user.id },
+        data: {
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          lastLoginAt: now,
+        },
+      }),
+      createSession(user.id, isHttps),
+    ]);
+
+    void writeAuditLog({
       userId: user.id,
       action: "USER_LOGIN",
       entityType: "User",
       entityId: user.id,
       summary: `${user.fullName} masuk ke sistem (${user.role})`,
-    });
+    }).catch(() => {});
 
     return NextResponse.json({
       user: {

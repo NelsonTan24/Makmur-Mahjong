@@ -60,7 +60,7 @@ export function Button({
       type={type}
       disabled={isDisabled}
       className={clsx(
-        "inline-flex items-center justify-center whitespace-nowrap select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-55 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none",
+        "inline-flex items-center justify-center whitespace-nowrap select-none transition-transform duration-75 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-55 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none",
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         fullWidth && "w-full",
