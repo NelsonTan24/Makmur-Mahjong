@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ReceiptText,
   Printer,
-  MessageCircle,
   Search,
   Ban,
   PlusCircle,
@@ -20,7 +19,6 @@ import {
   formatJamWITA,
   formatRupiah,
   formatTanggalWITA,
-  normalizePhone,
 } from "@/lib/format";
 import { can, type RoleType } from "@/lib/auth/permissions";
 
@@ -248,25 +246,6 @@ export function TransaksiClient({
     }
   };
 
-  const buildWhatsAppUrl = (t: TransactionRow) => {
-    const { waNumber } = normalizePhone(t.customer.phone);
-    const lines = [
-      `*${businessInfo.name}*`,
-      businessInfo.address,
-      `------------------------`,
-      `No. Transaksi: ${t.code}`,
-      `Pelanggan: ${t.customer.fullName}`,
-      `Meja / Durasi: ${t.table.name} • ${formatDurasi(t.durationMinutes)}`,
-      `Tarif: ${t.tariffDetail}`,
-      `Metode: ${PAYMENT_LABELS[t.paymentMethod ?? "CASH"] ?? "-"}`,
-      `*TOTAL DIBAYAR: ${formatRupiah(t.totalAmount)}*`,
-      `Status: LUNAS`,
-      ``,
-      businessInfo.footer,
-    ].join("\n");
-    return `https://wa.me/${waNumber}?text=${encodeURIComponent(lines)}`;
-  };
-
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
       {/* Left Transaction Table */}
@@ -470,7 +449,7 @@ export function TransaksiClient({
                       : "border-line-input bg-surface text-ink hover:bg-muted"
                   )}
                 >
-                  Tunai (Cash)
+                  Tunai
                 </button>
                 <button
                   type="button"
@@ -868,18 +847,8 @@ export function TransaksiClient({
               Cetak Struk Pelanggan
             </Button>
 
-            <div className="flex items-center gap-2">
-              <a
-                href={buildWhatsAppUrl(selected)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="tile-btn tile-btn-outline inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-avail-border px-3 text-xs font-bold text-avail-border hover:bg-avail-bg"
-              >
-                <MessageCircle className="h-4 w-4" />
-                Bagikan via WhatsApp
-              </a>
-
-              {canVoid && (
+            {canVoid && (
+              <div className="flex justify-end">
                 <Button
                   variant="outline-red"
                   size="sm"
@@ -890,10 +859,10 @@ export function TransaksiClient({
                   }}
                 >
                   <Ban className="h-3.5 w-3.5" />
-                  Void
+                  Batalkan Transaksi (Void)
                 </Button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
       </section>

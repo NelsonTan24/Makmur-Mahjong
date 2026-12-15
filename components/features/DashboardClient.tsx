@@ -10,7 +10,8 @@ import {
   SlidersHorizontal,
   AlertTriangle,
   CheckCircle2,
-  CalendarPlus,
+  CalendarClock,
+  RefreshCw,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
@@ -23,7 +24,7 @@ import {
   formatDurasiCountdown,
   formatJamWITA,
   formatRupiah,
-  formatTanggalInputWITA,
+  formatTanggalWITA,
 } from "@/lib/format";
 import { can, type RoleType } from "@/lib/auth/permissions";
 
@@ -33,7 +34,7 @@ export interface DashboardTableItem {
   name: string;
   hourlyRate: number;
   dbStatus: "AVAILABLE" | "MAINTENANCE";
-  computedStatus: "AVAILABLE" | "RENTED" | "MAINTENANCE";
+  computedStatus: "AVAILABLE" | "RESERVED" | "RENTED" | "MAINTENANCE";
   maintenanceNote: string | null;
   activeReservation: {
     id: string;
@@ -42,6 +43,7 @@ export interface DashboardTableItem {
     startTime: string;
     endTime: string;
     durationMinutes: number;
+    notes: string | null;
     transactionId: string | null;
     transactionCode: string | null;
     transactionStatus: string | null;
@@ -52,6 +54,7 @@ export interface DashboardTableItem {
     customerName: string;
     startTime: string;
     endTime: string;
+    notes: string | null;
   } | null;
 }
 
@@ -67,6 +70,9 @@ export interface DashboardPayload {
   stats: {
     totalTables: number;
     availableCount: number;
+    availableNames: string[];
+    reservedCount: number;
+    reservedNames: string[];
     rentedCount: number;
     rentedNames: string[];
     maintenanceCount: number;
@@ -77,7 +83,7 @@ export interface DashboardPayload {
   tables: DashboardTableItem[];
 }
 
-type FilterMode = "ALL" | "AVAILABLE" | "RENTED" | "MAINTENANCE";
+type FilterMode = "ALL" | "AVAILABLE" | "RESERVED" | "RENTED" | "MAINTENANCE";
 
 export function DashboardClient({
   initialData,
@@ -97,12 +103,7 @@ export function DashboardClient({
   const [maintNote, setMaintNote] = useState("");
   const [maintSubmitting, setMaintSubmitting] = useState(false);
 
-  // Extend Modal
-  const [extendTarget, setExtendTarget] = useState<DashboardTableItem | null>(null);
-  const [extendMinutes, setExtendMinutes] = useState(60);
-  const [extendSubmitting, setExtendSubmitting] = useState(false);
-
-  // Manage Tables Modal (Owner)
+  // Manage Tables Modal (Pemilik)
   const [manageOpen, setManageOpen] = useState(false);
   const [newTableName, setNewTableName] = useState("");
   const [newTableRate, setNewTableRate] = useState("50000");
@@ -156,7 +157,7 @@ export function DashboardClient({
         showToast(json.error ?? "Gagal mengubah status meja.", "error");
         return;
       }
-      showToast(`${maintTarget.name} ditandai Perawatan.`, "success");
+      showToast(`${maintTarget.name} diperbarui menjadi Perawatan.`, "success");
       setMaintTarget(null);
       setMaintNote("");
       await refreshData();
@@ -176,45 +177,8 @@ export function DashboardClient({
       showToast(json.error ?? "Gagal mengaktifkan meja.", "error");
       return;
     }
-    showToast(`${table.name} kini Tersedia kembali.`, "success");
+    showToast(`${table.name} diperbarui menjadi Tersedia.`, "success");
     await refreshData();
-  };
-
-  const handleExtendSession = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!extendTarget?.activeReservation) return;
-    setExtendSubmitting(true);
-    try {
-      const r = extendTarget.activeReservation;
-      const startDateObj = new Date(r.startTime);
-      const dateStr = formatTanggalInputWITA(startDateObj);
-      const startJam = formatJamWITA(startDateObj);
-      const nextDuration = r.durationMinutes + extendMinutes;
-
-      const res = await fetch(`/api/reservations/${r.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tableId: extendTarget.id,
-          date: dateStr,
-          startTime: startJam,
-          durationMinutes: nextDuration,
-        }),
-      });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        showToast(json.error ?? "Gagal memperpanjang sesi.", "error");
-        return;
-      }
-      showToast(
-        `${extendTarget.name} diperpanjang +${extendMinutes} menit.`,
-        "success"
-      );
-      setExtendTarget(null);
-      await refreshData();
-    } finally {
-      setExtendSubmitting(false);
-    }
   };
 
   const handleAddTable = async (e: React.FormEvent) => {
@@ -247,9 +211,53 @@ export function DashboardClient({
     filter === "ALL" ? true : t.computedStatus === filter
   );
 
+  // Real-time table condition summary derived directly from database state
+  const tableConditionItems = [
+    {
+      key: "available",
+      tone: "green" as const,
+      label: "Tersedia",
+      count: data.stats.availableCount,
+      detail:
+        data.stats.availableNames.length > 0
+          ? data.stats.availableNames.join(", ")
+          : "Tidak ada meja kosong saat ini",
+    },
+    {
+      key: "reserved",
+      tone: "blue" as const,
+      label: "Dipesan",
+      count: data.stats.reservedCount,
+      detail:
+        data.stats.reservedNames.length > 0
+          ? data.stats.reservedNames.join(", ")
+          : "Tidak ada meja berstatus dipesan",
+    },
+    {
+      key: "rented",
+      tone: "red" as const,
+      label: "Sedang Digunakan",
+      count: data.stats.rentedCount,
+      detail:
+        data.stats.rentedNames.length > 0
+          ? data.stats.rentedNames.join(", ")
+          : "Tidak ada meja yang sedang digunakan",
+    },
+    {
+      key: "maintenance",
+      tone: "amber" as const,
+      label: "Perawatan",
+      count: data.stats.maintenanceCount,
+      detail:
+        data.stats.maintenanceNames.length > 0
+          ? data.stats.maintenanceNames.join(", ")
+          : "Semua meja siap pakai",
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      {/* Auto Happy Hour Banner (Frame 02) */}
+      {/* Auto Happy Hour Banner */}
       {data.happyHourActive && (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cream-border/70 bg-cream px-5 py-3.5 shadow-[var(--shadow-raised)]">
           <div className="flex items-center gap-3.5">
@@ -262,7 +270,7 @@ export function DashboardClient({
               </div>
               <p className="text-xs font-medium text-ink-secondary">
                 Berlaku Senin–Jumat pukul {data.settings.happyHourStart.replace(":", ".")} –{" "}
-                {data.settings.happyHourEnd.replace(":", ".")} WITA. Sistem otomatis menerapkan tarif promo saat booking.
+                {data.settings.happyHourEnd.replace(":", ".")} WITA. Sistem otomatis menerapkan tarif promo saat pemesanan.
               </p>
             </div>
           </div>
@@ -272,7 +280,58 @@ export function DashboardClient({
         </div>
       )}
 
-      {/* 4 Summary Stat Cards (Frame 02) */}
+      {/* Notifikasi Kondisi Meja (Live dari Basis Data) */}
+      <section
+        aria-label="Notifikasi Kondisi Meja"
+        className="rounded-2xl border border-line-subtle bg-surface p-4 shadow-[var(--shadow-raised)]"
+      >
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-extrabold text-ink">
+              Notifikasi Kondisi Meja Terkini
+            </h2>
+            <p className="text-xs text-ink-secondary">
+              Diperbarui langsung dari status meja di basis data ({formatJamWITA(new Date(data.serverTimeMs))} WITA)
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void refreshData()}
+            loading={loadingRefresh}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Perbarui Kondisi
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+          {tableConditionItems.map((item) => (
+            <div
+              key={item.key}
+              className={clsx(
+                "rounded-xl border px-3.5 py-2.5 text-xs",
+                item.tone === "green" && "border-avail-border/50 bg-avail-bg/60",
+                item.tone === "blue" && "border-info-border bg-info-bg/70",
+                item.tone === "red" && "border-rented-border/60 bg-rented-bg/60",
+                item.tone === "amber" && "border-maint-border/60 bg-maint-bg/70"
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-ink">{item.label}</span>
+                <span className="font-extrabold tabular-nums text-ink">
+                  {item.count} Meja
+                </span>
+              </div>
+              <p className="mt-1 truncate text-[11px] font-medium text-ink-secondary" title={item.detail}>
+                {item.detail}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 4 Summary Stat Cards */}
       <section aria-label="Ringkasan Status Meja" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-line-subtle bg-surface p-5 shadow-[var(--shadow-raised)]">
           <div className="text-xs font-semibold text-ink-secondary">Meja Tersedia</div>
@@ -285,7 +344,7 @@ export function DashboardClient({
         </div>
 
         <div className="rounded-2xl border border-line-subtle bg-surface p-5 shadow-[var(--shadow-raised)]">
-          <div className="text-xs font-semibold text-ink-secondary">Meja Sedang Disewa</div>
+          <div className="text-xs font-semibold text-ink-secondary">Meja Sedang Digunakan</div>
           <div className="mt-1.5 text-3xl font-extrabold text-danger tabular-nums">
             {data.stats.rentedCount} Meja
           </div>
@@ -297,14 +356,14 @@ export function DashboardClient({
         </div>
 
         <div className="rounded-2xl border border-line-subtle bg-surface p-5 shadow-[var(--shadow-raised)]">
-          <div className="text-xs font-semibold text-ink-secondary">Dalam Perawatan</div>
-          <div className="mt-1.5 text-3xl font-extrabold text-maint-text tabular-nums">
-            {data.stats.maintenanceCount} Meja
+          <div className="text-xs font-semibold text-ink-secondary">Meja Dipesan</div>
+          <div className="mt-1.5 text-3xl font-extrabold text-info-heading tabular-nums">
+            {data.stats.reservedCount} Meja
           </div>
           <div className="mt-1 truncate text-xs font-medium text-ink-muted">
-            {data.stats.maintenanceNames.length > 0
-              ? data.stats.maintenanceNames.join(", ")
-              : "Semua meja siap pakai"}
+            {data.stats.reservedNames.length > 0
+              ? data.stats.reservedNames.join(", ")
+              : "Belum ada jadwal mendatang"}
           </div>
         </div>
 
@@ -337,7 +396,8 @@ export function DashboardClient({
             [
               ["ALL", `Semua (${data.stats.totalTables})`],
               ["AVAILABLE", `Tersedia (${data.stats.availableCount})`],
-              ["RENTED", `Disewa (${data.stats.rentedCount})`],
+              ["RESERVED", `Dipesan (${data.stats.reservedCount})`],
+              ["RENTED", `Sedang Digunakan (${data.stats.rentedCount})`],
               ["MAINTENANCE", `Perawatan (${data.stats.maintenanceCount})`],
             ] as const
           ).map(([key, label]) => (
@@ -370,12 +430,12 @@ export function DashboardClient({
         </div>
       </div>
 
-      {/* 8-Table Tactile 3D Tile Grid */}
+      {/* Table Tactile 3D Tile Grid */}
       {filteredTables.length === 0 ? (
         <EmptyState
           icon={<CheckCircle2 className="h-6 w-6" />}
           title="Tidak ada meja pada filter ini"
-          description="Pilih filter 'Semua' untuk melihat seluruh 8 meja Mahjong."
+          description="Pilih filter 'Semua' untuk melihat seluruh meja Mahjong."
           action={
             <Button variant="outline" onClick={() => setFilter("ALL")}>
               Tampilkan Semua Meja
@@ -401,6 +461,8 @@ export function DashboardClient({
                   "mahjong-table-tile flex flex-col justify-between rounded-2xl border p-4",
                   table.computedStatus === "AVAILABLE" &&
                     "mahjong-tile-available border-avail-border/60 bg-avail-bg",
+                  table.computedStatus === "RESERVED" &&
+                    "mahjong-tile-available border-info-border bg-info-bg/70",
                   table.computedStatus === "RENTED" &&
                     "mahjong-tile-rented border-rented-border/70 bg-rented-bg",
                   table.computedStatus === "MAINTENANCE" &&
@@ -413,6 +475,12 @@ export function DashboardClient({
 
                     {table.computedStatus === "AVAILABLE" && (
                       <Badge tone="green">TERSEDIA</Badge>
+                    )}
+                    {table.computedStatus === "RESERVED" && (
+                      <Badge tone="blue">
+                        <CalendarClock className="h-3 w-3" />
+                        DIPESAN
+                      </Badge>
                     )}
                     {table.computedStatus === "RENTED" && (
                       <Badge
@@ -435,6 +503,7 @@ export function DashboardClient({
                     className={clsx(
                       "mt-1 text-sm font-bold",
                       table.computedStatus === "AVAILABLE" && "text-avail-border",
+                      table.computedStatus === "RESERVED" && "text-info-heading",
                       table.computedStatus === "RENTED" && "text-danger",
                       table.computedStatus === "MAINTENANCE" && "text-maint-text"
                     )}
@@ -442,7 +511,7 @@ export function DashboardClient({
                     {formatRupiah(table.hourlyRate)} / jam
                   </div>
 
-                  {/* White Inset Info Box matching Frame 02 */}
+                  {/* White Inset Info Box */}
                   <div className="mt-3 rounded-xl border border-line-subtle bg-surface p-3 shadow-[var(--shadow-flat)]">
                     {table.computedStatus === "AVAILABLE" && (
                       <>
@@ -451,11 +520,25 @@ export function DashboardClient({
                         </div>
                         <div className="mt-0.5 text-[11px] font-medium text-ink-secondary">
                           {data.settings.happyHourStart.replace(":", ".")}–
-                          {data.settings.happyHourEnd.replace(":", ".")} Happy Hour Rp30rb
+                          {data.settings.happyHourEnd.replace(":", ".")} Happy Hour{" "}
+                          {formatRupiah(data.settings.happyHourRate)}/jam
                         </div>
-                        {table.nextReservation && (
-                          <div className="mt-1.5 border-t border-line-subtle pt-1.5 text-[11px] font-semibold text-brand">
-                            Jadwal berikutnya: {formatJamWITA(table.nextReservation.startTime)} ({table.nextReservation.customerName})
+                      </>
+                    )}
+
+                    {table.computedStatus === "RESERVED" && table.nextReservation && (
+                      <>
+                        <div className="text-xs font-extrabold text-ink">
+                          Dipesan: {table.nextReservation.customerName}
+                        </div>
+                        <div className="mt-0.5 text-[11px] font-medium text-ink-secondary">
+                          {formatTanggalWITA(table.nextReservation.startTime)} •{" "}
+                          {formatJamWITA(table.nextReservation.startTime)} –{" "}
+                          {formatJamWITA(table.nextReservation.endTime)} WITA
+                        </div>
+                        {table.nextReservation.notes && (
+                          <div className="mt-1 truncate text-[11px] text-ink-muted" title={table.nextReservation.notes}>
+                            Catatan: {table.nextReservation.notes}
                           </div>
                         )}
                       </>
@@ -471,6 +554,11 @@ export function DashboardClient({
                           {formatJamWITA(activeRes.endTime)} WITA (
                           {formatDurasi(activeRes.durationMinutes)})
                         </div>
+                        {activeRes.notes && (
+                          <div className="mt-1 truncate text-[11px] text-ink-muted" title={activeRes.notes}>
+                            Catatan: {activeRes.notes}
+                          </div>
+                        )}
                         {isAlmostDone && (
                           <div className="mt-1.5 flex items-center gap-1 text-[11px] font-bold text-maint-text">
                             <AlertTriangle className="h-3.5 w-3.5" />
@@ -486,7 +574,7 @@ export function DashboardClient({
                           Catatan: {table.maintenanceNote || "Perawatan rutin"}
                         </div>
                         <div className="mt-0.5 text-[11px] font-medium text-ink-secondary">
-                          Tidak dapat dibooking sementara
+                          Tidak dapat dipesan sementara
                         </div>
                       </>
                     )}
@@ -495,7 +583,8 @@ export function DashboardClient({
 
                 {/* Action Footer */}
                 <div className="mt-4 flex items-center gap-2">
-                  {table.computedStatus === "AVAILABLE" && (
+                  {(table.computedStatus === "AVAILABLE" ||
+                    table.computedStatus === "RESERVED") && (
                     <>
                       {canBook ? (
                         <Link
@@ -503,11 +592,13 @@ export function DashboardClient({
                           className="tile-btn tile-btn-primary inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold"
                         >
                           <Plus className="h-3.5 w-3.5" />
-                          Sewa / Booking
+                          Sewa / Pesan
                         </Link>
                       ) : (
                         <div className="flex-1 text-xs font-semibold text-avail-border">
-                          Siap dimainkan
+                          {table.computedStatus === "RESERVED"
+                            ? "Menunggu jadwal"
+                            : "Siap dimainkan"}
                         </div>
                       )}
                       {canChangeTableStatus && (
@@ -544,20 +635,6 @@ export function DashboardClient({
                         <div className="flex-1 text-xs font-semibold text-danger">
                           Sedang digunakan
                         </div>
-                      )}
-                      {canBook && (
-                        <button
-                          type="button"
-                          title="Perpanjang durasi bermain"
-                          onClick={() => {
-                            setExtendTarget(table);
-                            setExtendMinutes(60);
-                          }}
-                          className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-line-input bg-surface px-2.5 text-xs font-bold text-ink hover:bg-muted"
-                        >
-                          <CalendarPlus className="h-3.5 w-3.5" />
-                          +Jam
-                        </button>
                       )}
                     </>
                   )}
@@ -616,56 +693,11 @@ export function DashboardClient({
         </form>
       </Modal>
 
-      {/* Modal: Perpanjang Durasi Sesi Aktif */}
-      <Modal
-        open={extendTarget !== null}
-        onClose={() => setExtendTarget(null)}
-        title={`Perpanjang Durasi — ${extendTarget?.name ?? ""}`}
-        maxWidthClass="max-w-md"
-      >
-        <form onSubmit={(e) => void handleExtendSession(e)} className="space-y-4">
-          <div className="rounded-xl border border-line-subtle bg-muted p-3.5 text-xs">
-            <div className="font-bold text-ink">
-              Pelanggan: {extendTarget?.activeReservation?.customerName}
-            </div>
-            <div className="mt-1 text-ink-secondary">
-              Selesai saat ini:{" "}
-              {extendTarget?.activeReservation
-                ? formatJamWITA(extendTarget.activeReservation.endTime)
-                : "-"}{" "}
-              WITA
-            </div>
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-bold text-ink">
-              Tambah Durasi
-            </label>
-            <select
-              value={extendMinutes}
-              onChange={(e) => setExtendMinutes(Number(e.target.value))}
-              className="w-full min-h-[44px] rounded-xl border border-line-input bg-surface px-3.5 text-sm text-ink focus:border-brand focus:outline-none"
-            >
-              <option value={30}>+ 30 Menit</option>
-              <option value={60}>+ 1 Jam</option>
-              <option value={120}>+ 2 Jam</option>
-            </select>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setExtendTarget(null)}>
-              Batal
-            </Button>
-            <Button type="submit" loading={extendSubmitting}>
-              Konfirmasi Perpanjang
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Modal: Kelola Meja (Owner) */}
+      {/* Modal: Kelola Meja (Pemilik) */}
       <Modal
         open={manageOpen}
         onClose={() => setManageOpen(false)}
-        title="Kelola Daftar Meja (Khusus Owner)"
+        title="Kelola Daftar Meja (Khusus Pemilik)"
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-4">
@@ -685,16 +717,20 @@ export function DashboardClient({
                   tone={
                     tbl.computedStatus === "AVAILABLE"
                       ? "green"
-                      : tbl.computedStatus === "RENTED"
-                        ? "red"
-                        : "amber"
+                      : tbl.computedStatus === "RESERVED"
+                        ? "blue"
+                        : tbl.computedStatus === "RENTED"
+                          ? "red"
+                          : "amber"
                   }
                 >
                   {tbl.computedStatus === "AVAILABLE"
                     ? "Tersedia"
-                    : tbl.computedStatus === "RENTED"
-                      ? "Disewa"
-                      : "Perawatan"}
+                    : tbl.computedStatus === "RESERVED"
+                      ? "Dipesan"
+                      : tbl.computedStatus === "RENTED"
+                        ? "Sedang Digunakan"
+                        : "Perawatan"}
                 </Badge>
               </div>
             ))}

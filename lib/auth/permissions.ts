@@ -15,12 +15,7 @@ export type Permission =
   | "cashbook:write"
   | "customer:read"
   | "customer:write"
-  | "customer:delete"
-  | "user:manage"
-  | "report:read"
-  | "shift:close"
-  | "settings:manage"
-  | "audit:read";
+  | "user:manage";
 
 const ROLE_PERMISSIONS: Record<RoleType, ReadonlySet<Permission>> = {
   OWNER: new Set<Permission>([
@@ -38,12 +33,7 @@ const ROLE_PERMISSIONS: Record<RoleType, ReadonlySet<Permission>> = {
     "cashbook:write",
     "customer:read",
     "customer:write",
-    "customer:delete",
     "user:manage",
-    "report:read",
-    "shift:close",
-    "settings:manage",
-    "audit:read",
   ]),
   MANAGER: new Set<Permission>([
     "dashboard:read",
@@ -57,8 +47,6 @@ const ROLE_PERMISSIONS: Record<RoleType, ReadonlySet<Permission>> = {
     "transaction:void",
     "customer:read",
     "customer:write",
-    "report:read",
-    "shift:close",
   ]),
   CASHIER: new Set<Permission>([
     "dashboard:read",
@@ -70,7 +58,6 @@ const ROLE_PERMISSIONS: Record<RoleType, ReadonlySet<Permission>> = {
     "transaction:pay",
     "customer:read",
     "customer:write",
-    "shift:close",
   ]),
   GAME_MASTER: new Set<Permission>([
     "dashboard:read",
@@ -92,11 +79,11 @@ export function getDefaultRoute(): string {
 export function getRoleLabel(role: RoleType | string): string {
   switch (role) {
     case "OWNER":
-      return "Owner / Pemilik";
+      return "Pemilik";
     case "MANAGER":
       return "Manajer";
     case "CASHIER":
-      return "Kasir / Resepsionis";
+      return "Kasir";
     case "GAME_MASTER":
       return "Game Master";
     default:

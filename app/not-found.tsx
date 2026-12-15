@@ -17,7 +17,7 @@ export default function NotFoundPage() {
           className="tile-btn tile-btn-primary mt-6 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold"
         >
           <ArrowLeft className="h-4 w-4" />
-          Ke Dashboard Utama
+          Ke Dasbor Utama
         </Link>
       </div>
     </div>

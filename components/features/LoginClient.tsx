@@ -1,20 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Clock,
-  LogIn,
-  ShieldCheck,
-  AlertCircle,
-  HelpCircle,
-  ArrowLeft,
-} from "lucide-react";
+import { Clock, LogIn, ShieldCheck, AlertCircle } from "lucide-react";
 import { MakmurLogo } from "@/components/ui/MakmurLogo";
 import { LiveClockWITA } from "@/components/ui/LiveClockWITA";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
 
 interface LoginClientProps {
   serverTimeMs: number;
@@ -35,7 +26,6 @@ export function LoginClient({
     expiredSession ? "Sesi Anda telah berakhir. Silakan masuk kembali." : null
   );
   const [loading, setLoading] = useState(false);
-  const [forgotOpen, setForgotOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,7 +42,7 @@ export function LoginClient({
         redirectTo?: string;
       };
       if (!res.ok) {
-        setError(data.error ?? "Login gagal. Periksa kembali username dan password.");
+        setError(data.error ?? "Gagal masuk. Periksa kembali nama pengguna dan kata sandi.");
         return;
       }
 
@@ -64,7 +54,7 @@ export function LoginClient({
       router.push(target);
       router.refresh();
     } catch {
-      setError("Tidak dapat terhubung ke server. Coba lagi.");
+      setError("Tidak dapat terhubung ke server. Silakan coba lagi.");
     } finally {
       setLoading(false);
     }
@@ -76,13 +66,6 @@ export function LoginClient({
       <header className="border-b border-line-subtle bg-surface px-4 py-3 sm:px-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 text-ink">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line-input bg-surface px-3 py-1.5 text-xs font-bold text-brand hover:bg-avail-bg"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Beranda
-            </Link>
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-brand" aria-hidden="true" />
               <span className="text-sm font-bold text-ink">Makmur Mahjong Tarakan</span>
@@ -102,7 +85,7 @@ export function LoginClient({
               <div>
                 <MakmurLogo />
                 <p className="mt-5 text-sm leading-relaxed text-surface/85">
-                  Sistem manajemen penyewaan meja Mahjong internal yang terstruktur, anti double booking, dan nyaman dibaca oleh Pemilik maupun Kasir.
+                  Sistem manajemen penyewaan meja Mahjong internal yang terstruktur, anti pemesanan ganda, dan nyaman digunakan oleh Pemilik maupun Kasir.
                 </p>
 
                 <div className="mt-5 rounded-2xl border border-sidebar-border bg-sidebar-card p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
@@ -162,7 +145,7 @@ export function LoginClient({
                     htmlFor="login-username"
                     className="mb-1.5 block text-xs font-bold text-ink"
                   >
-                    Username
+                    Nama Pengguna
                   </label>
                   <input
                     id="login-username"
@@ -177,28 +160,19 @@ export function LoginClient({
                 </div>
 
                 <div>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <label
-                      htmlFor="login-password"
-                      className="block text-xs font-bold text-ink"
-                    >
-                      Password
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setForgotOpen(true)}
-                      className="text-xs font-semibold text-brand hover:underline"
-                    >
-                      Lupa password?
-                    </button>
-                  </div>
+                  <label
+                    htmlFor="login-password"
+                    className="mb-1.5 block text-xs font-bold text-ink"
+                  >
+                    Kata Sandi
+                  </label>
                   <div className="relative">
                     <input
                       id="login-password"
                       type={showPassword ? "text" : "password"}
                       autoComplete="current-password"
                       required
-                      placeholder="Masukkan password Anda"
+                      placeholder="Masukkan kata sandi Anda"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="w-full min-h-[46px] rounded-xl border border-line-input bg-surface pl-4 pr-24 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
@@ -228,37 +202,13 @@ export function LoginClient({
               <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-line-subtle bg-muted px-4 py-3 text-xs text-ink-secondary">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
                 <span>
-                  Akses terbatas khusus karyawan &amp; pemilik aktif. Hubungi Owner jika akun belum terdaftar atau terkunci.
+                  Akses terbatas khusus karyawan &amp; pemilik aktif. Hubungi Pemilik jika akun belum terdaftar atau terkunci.
                 </span>
               </div>
             </div>
           </div>
         </div>
       </main>
-
-      <Modal
-        open={forgotOpen}
-        onClose={() => setForgotOpen(false)}
-        title="Bantuan Reset Password"
-        maxWidthClass="max-w-md"
-      >
-        <div className="flex items-start gap-3 rounded-xl border border-info-border bg-info-bg p-4 text-sm text-info-text">
-          <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-info-heading" />
-          <div className="space-y-2">
-            <p className="font-bold text-info-heading">
-              Sistem internal tidak menggunakan reset via email.
-            </p>
-            <p className="text-xs leading-relaxed">
-              Silakan minta <strong>Owner / Pemilik (Bapak Hendra)</strong> untuk melakukan reset password sementara melalui menu <strong>Manajemen Pengguna</strong>. Setelah direset, Anda akan diminta membuat password baru saat login.
-            </p>
-          </div>
-        </div>
-        <div className="mt-4 flex justify-end">
-          <Button variant="outline" onClick={() => setForgotOpen(false)}>
-            Mengerti
-          </Button>
-        </div>
-      </Modal>
     </div>
   );
 }

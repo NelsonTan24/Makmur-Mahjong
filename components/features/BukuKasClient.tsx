@@ -1,15 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  Download,
-  Plus,
-  Search,
-  Wallet,
-  Check,
-  X,
-  Edit2,
-} from "lucide-react";
+import { Download, Plus, Search, Wallet, Check, X } from "lucide-react";
 import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -50,7 +42,7 @@ export interface CashbookPayload {
 
 const DEBIT_CATEGORIES = [
   "Penjualan Minuman / Snack",
-  "Turnamen / Event",
+  "Turnamen / Acara",
   "Setoran Modal",
   "Pendapatan Lain-lain",
 ];
@@ -62,6 +54,21 @@ const KREDIT_CATEGORIES = [
   "Gaji & Honor Karyawan",
   "Utilitas Bulanan",
   "Pengeluaran Lain-lain",
+];
+
+const BULAN_INDONESIA = [
+  { value: "01", label: "Januari" },
+  { value: "02", label: "Februari" },
+  { value: "03", label: "Maret" },
+  { value: "04", label: "April" },
+  { value: "05", label: "Mei" },
+  { value: "06", label: "Juni" },
+  { value: "07", label: "Juli" },
+  { value: "08", label: "Agustus" },
+  { value: "09", label: "September" },
+  { value: "10", label: "Oktober" },
+  { value: "11", label: "November" },
+  { value: "12", label: "Desember" },
 ];
 
 export function BukuKasClient({
@@ -79,7 +86,7 @@ export function BukuKasClient({
   const [typeFilter, setTypeFilter] = useState<"ALL" | "DEBIT" | "KREDIT">("ALL");
   const [search, setSearch] = useState("");
 
-  // Modal 06: Pemasukan Lain (Debit)
+  // Modal: Pemasukan Lain (Debit)
   const [debitOpen, setDebitOpen] = useState(false);
   const [debitDate, setDebitDate] = useState(todayStr);
   const [debitCategory, setDebitCategory] = useState(DEBIT_CATEGORIES[0]!);
@@ -87,7 +94,7 @@ export function BukuKasClient({
   const [debitDesc, setDebitDesc] = useState("");
   const [debitSubmitting, setDebitSubmitting] = useState(false);
 
-  // Modal 07: Pengeluaran Operasional (Kredit)
+  // Modal: Pengeluaran Operasional (Kredit)
   const [kreditOpen, setKreditOpen] = useState(false);
   const [kreditDate, setKreditDate] = useState(todayStr);
   const [kreditCategory, setKreditCategory] = useState(KREDIT_CATEGORIES[0]!);
@@ -95,12 +102,9 @@ export function BukuKasClient({
   const [kreditDesc, setKreditDesc] = useState("");
   const [kreditSubmitting, setKreditSubmitting] = useState(false);
 
-  // Correction modal for manual entries
-  const [editEntry, setEditEntry] = useState<CashEntryRow | null>(null);
-  const [editDesc, setEditDesc] = useState("");
-  const [editAmount, setEditAmount] = useState("");
-  const [editReason, setEditReason] = useState("");
-  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [selectedYear, selectedMonthNum] = month.split("-") as [string, string];
+  const baseYear = Number(initialMonth.slice(0, 4)) || 2026;
+  const yearOptions = [baseYear - 1, baseYear, baseYear + 1];
 
   const fetchCashbook = useCallback(async () => {
     const params = new URLSearchParams({
@@ -169,34 +173,6 @@ export function BukuKasClient({
     }
   };
 
-  const handleCorrectEntry = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editEntry) return;
-    setEditSubmitting(true);
-    try {
-      const res = await fetch(`/api/cashbook/${editEntry.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          category: editEntry.category,
-          description: editDesc,
-          amount: Number(editAmount),
-          reason: editReason,
-        }),
-      });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        showToast(json.error ?? "Gagal mengoreksi entri kas.", "error");
-        return;
-      }
-      showToast("Entri kas manual berhasil dikoreksi.", "success");
-      setEditEntry(null);
-      await fetchCashbook();
-    } finally {
-      setEditSubmitting(false);
-    }
-  };
-
   const maxDaily = Math.max(
     1,
     ...data.dailyChart.map((d) => Math.max(d.debit, d.kredit))
@@ -204,7 +180,7 @@ export function BukuKasClient({
 
   return (
     <div className="space-y-6">
-      {/* 3 Summary Cards matching Frame 05 */}
+      {/* 3 Summary Cards */}
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="rounded-2xl border border-line-subtle border-l-4 border-l-avail-border bg-surface p-5 shadow-[var(--shadow-raised)]">
           <div className="text-xs font-semibold text-ink-secondary">
@@ -232,7 +208,7 @@ export function BukuKasClient({
 
         <div className="rounded-2xl border border-line-subtle border-l-4 border-l-brand bg-surface p-5 shadow-[var(--shadow-raised)]">
           <div className="text-xs font-semibold text-ink-secondary">
-            Saldo Bersih Kas (Net)
+            Saldo Bersih Kas
           </div>
           <div className="mt-1.5 text-2xl font-extrabold text-brand tabular-nums sm:text-3xl">
             {formatRupiah(data.summary.netBalance)}
@@ -289,16 +265,36 @@ export function BukuKasClient({
         </div>
       )}
 
-      {/* Filter & Action Toolbar matching Frame 05 */}
+      {/* Filter & Action Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="month"
-            aria-label="Pilih bulan buku kas"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            className="min-h-[42px] rounded-xl bg-brand px-3.5 text-xs font-bold text-surface shadow-[0_3px_0_var(--brand-primary-lip)] focus:outline-none"
-          />
+          {/* Pemilih Bulan & Tahun Bahasa Indonesia */}
+          <div className="inline-flex items-center gap-1.5 rounded-xl bg-brand p-1 shadow-[0_3px_0_var(--brand-primary-lip)]">
+            <select
+              aria-label="Pilih bulan buku kas"
+              value={selectedMonthNum}
+              onChange={(e) => setMonth(`${selectedYear}-${e.target.value}`)}
+              className="min-h-[34px] rounded-lg bg-brand px-2.5 text-xs font-bold text-surface focus:outline-none"
+            >
+              {BULAN_INDONESIA.map((b) => (
+                <option key={b.value} value={b.value} className="bg-surface text-ink">
+                  {b.label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Pilih tahun buku kas"
+              value={selectedYear}
+              onChange={(e) => setMonth(`${e.target.value}-${selectedMonthNum}`)}
+              className="min-h-[34px] rounded-lg bg-brand px-2 text-xs font-bold text-surface focus:outline-none"
+            >
+              {yearOptions.map((yr) => (
+                <option key={yr} value={String(yr)} className="bg-surface text-ink">
+                  {yr}
+                </option>
+              ))}
+            </select>
+          </div>
 
           {(
             [
@@ -369,7 +365,7 @@ export function BukuKasClient({
         </div>
       </div>
 
-      {/* Cashbook Ledger Table */}
+      {/* Cashbook Ledger Table (tanpa kolom Aksi) */}
       <div className="rounded-2xl border border-line-subtle bg-surface p-5 shadow-[var(--shadow-raised)]">
         {data.entries.length === 0 ? (
           <EmptyState
@@ -388,7 +384,6 @@ export function BukuKasClient({
                   <th className="px-3 py-3 text-right">Debit (Masuk)</th>
                   <th className="px-3 py-3 text-right">Kredit (Keluar)</th>
                   <th className="px-3 py-3 text-right">Saldo Berjalan</th>
-                  <th className="px-3 py-3 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-subtle">
@@ -425,28 +420,6 @@ export function BukuKasClient({
                     <td className="px-3 py-3.5 text-right font-extrabold text-ink tabular-nums whitespace-nowrap">
                       {formatRupiah(e.runningBalance)}
                     </td>
-                    <td className="px-3 py-3.5 text-right">
-                      {!e.isSystem ? (
-                        <button
-                          type="button"
-                          title="Koreksi entri manual"
-                          onClick={() => {
-                            setEditEntry(e);
-                            setEditDesc(e.description);
-                            setEditAmount(String(e.amount));
-                            setEditReason("");
-                          }}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-line-input px-2 text-[11px] font-semibold text-ink-secondary hover:bg-muted"
-                        >
-                          <Edit2 className="h-3 w-3" />
-                          Koreksi
-                        </button>
-                      ) : (
-                        <span className="text-[11px] font-medium text-ink-muted">
-                          Otomatis
-                        </span>
-                      )}
-                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -455,7 +428,7 @@ export function BukuKasClient({
         )}
       </div>
 
-      {/* Modal 06: Catat Pemasukan Lain (Debit) */}
+      {/* Modal: Catat Pemasukan Lain (Debit) */}
       <Modal
         open={debitOpen}
         onClose={() => setDebitOpen(false)}
@@ -536,7 +509,7 @@ export function BukuKasClient({
         </form>
       </Modal>
 
-      {/* Modal 07: Catat Pengeluaran Operasional (Kredit) */}
+      {/* Modal: Catat Pengeluaran Operasional (Kredit) */}
       <Modal
         open={kreditOpen}
         onClose={() => setKreditOpen(false)}
@@ -612,64 +585,6 @@ export function BukuKasClient({
             <Button type="submit" variant="danger" loading={kreditSubmitting}>
               <Check className="h-3.5 w-3.5" />
               Simpan Pengeluaran
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Modal: Koreksi Entri Manual */}
-      <Modal
-        open={editEntry !== null}
-        onClose={() => setEditEntry(null)}
-        title="Koreksi Entri Manual"
-        maxWidthClass="max-w-md"
-      >
-        <form onSubmit={(e) => void handleCorrectEntry(e)} className="space-y-4">
-          <div>
-            <label className="mb-1.5 block text-xs font-bold text-ink">
-              Keterangan Baru <span className="text-danger">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={editDesc}
-              onChange={(e) => setEditDesc(e.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-line-input bg-surface px-3.5 text-sm"
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-bold text-ink">
-              Nominal Baru (Rp) <span className="text-danger">*</span>
-            </label>
-            <input
-              type="number"
-              required
-              min={1000}
-              value={editAmount}
-              onChange={(e) => setEditAmount(e.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-line-input bg-surface px-3.5 text-sm"
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-bold text-ink">
-              Alasan Koreksi <span className="text-danger">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              minLength={3}
-              placeholder="Contoh: Koreksi nominal nota belanja"
-              value={editReason}
-              onChange={(e) => setEditReason(e.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-line-input bg-surface px-3.5 text-sm"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setEditEntry(null)}>
-              Batal
-            </Button>
-            <Button type="submit" loading={editSubmitting}>
-              Simpan Koreksi
             </Button>
           </div>
         </form>

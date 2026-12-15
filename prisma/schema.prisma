@@ -144,6 +144,7 @@ model Reservation {
   happyHourRate    Int               @default(30000)
   regularRate      Int               @default(50000)
   estimatedTotal      Int
+  notes               String?
   cancelReason        String?
   cancelledAt         DateTime?
   cancelledById       String?
@@ -275,6 +276,6 @@ model Setting {
   weekendOpen         String   @default("10:00")
   weekendClose        String   @default("23:00")
   minDurationMinutes  Int      @default(60)
-  durationStepMinutes Int      @default(30)
+  durationStepMinutes Int      @default(60)
   updatedAt           DateTime @updatedAt
 }

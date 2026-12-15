@@ -10,15 +10,10 @@ import {
   Wallet,
   Users,
   ShieldCheck,
-  BarChart3,
-  Settings,
   LogOut,
   Menu,
   X,
-  Bell,
   KeyRound,
-  AlertTriangle,
-  Clock,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { MakmurLogo } from "@/components/ui/MakmurLogo";
@@ -26,7 +21,13 @@ import { LiveClockWITA } from "@/components/ui/LiveClockWITA";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import { can, getInitials, getRoleLabel, type Permission, type RoleType } from "@/lib/auth/permissions";
+import {
+  can,
+  getInitials,
+  getRoleLabel,
+  type Permission,
+  type RoleType,
+} from "@/lib/auth/permissions";
 
 export interface ShellUser {
   id: string;
@@ -45,23 +46,13 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard & Meja", permission: "dashboard:read", icon: LayoutGrid },
+  { href: "/dashboard", label: "Dasbor & Meja", permission: "dashboard:read", icon: LayoutGrid },
   { href: "/pemesanan", label: "Pemesanan & Jadwal", permission: "reservation:read", icon: CalendarDays },
   { href: "/transaksi", label: "Transaksi & Bayar", permission: "transaction:read", icon: ReceiptText },
   { href: "/buku-kas", label: "Buku Kas (Debit/Kredit)", permission: "cashbook:read", icon: Wallet },
   { href: "/pelanggan", label: "Data Pelanggan", permission: "customer:read", icon: Users },
   { href: "/pengguna", label: "Manajemen Pengguna", permission: "user:manage", icon: ShieldCheck },
-  { href: "/laporan", label: "Laporan & Shift", permission: "shift:close", icon: BarChart3 },
-  { href: "/pengaturan", label: "Pengaturan & Audit", permission: "settings:manage", icon: Settings },
 ];
-
-interface AppNotification {
-  id: string;
-  kind: "warning" | "danger";
-  title: string;
-  detail: string;
-  href: string;
-}
 
 interface AppShellProps {
   user: ShellUser;
@@ -83,8 +74,6 @@ export function AppShell({
   const { showToast } = useToast();
 
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   const [pwModalOpen, setPwModalOpen] = useState(user.mustChangePassword);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -95,24 +84,6 @@ export function AppShell({
   const [idleWarningOpen, setIdleWarningOpen] = useState(false);
 
   const visibleNav = NAV_ITEMS.filter((item) => can(user.role, item.permission));
-
-  const fetchNotifications = useCallback(async () => {
-    try {
-      const res = await fetch("/api/notifications", { cache: "no-store" });
-      if (res.ok) {
-        const data = (await res.json()) as { notifications: AppNotification[] };
-        setNotifications(data.notifications ?? []);
-      }
-    } catch {
-      // ignore transient network errors
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchNotifications();
-    const id = setInterval(fetchNotifications, 30_000);
-    return () => clearInterval(id);
-  }, [fetchNotifications]);
 
   const handleLogout = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -157,10 +128,10 @@ export function AppShell({
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
-        showToast(data.error ?? "Gagal mengubah password.", "error");
+        showToast(data.error ?? "Gagal mengubah kata sandi.", "error");
         return;
       }
-      showToast("Password berhasil diperbarui.", "success");
+      showToast("Kata sandi berhasil diperbarui.", "success");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -206,7 +177,7 @@ export function AppShell({
         <button
           type="button"
           onClick={() => setPwModalOpen(true)}
-          title="Klik untuk ganti password"
+          title="Klik untuk ganti kata sandi"
           className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-sidebar-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cream"
         >
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cream text-xs font-extrabold text-brand">
@@ -288,68 +259,6 @@ export function AppShell({
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              {/* Notification Bell */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen((v) => !v)}
-                  aria-label={`Notifikasi (${notifications.length})`}
-                  className="relative inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-line-subtle bg-surface text-ink-secondary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                >
-                  <Bell className="h-4 w-4" />
-                  {notifications.length > 0 && (
-                    <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-surface">
-                      {notifications.length}
-                    </span>
-                  )}
-                </button>
-                {notifOpen && (
-                  <div className="modal-enter absolute right-0 mt-2 w-80 rounded-2xl border border-line-subtle bg-surface p-3 shadow-[var(--shadow-modal)] z-40">
-                    <div className="mb-2 flex items-center justify-between px-1">
-                      <span className="text-xs font-bold text-ink">Notifikasi Operasional</span>
-                      <button
-                        type="button"
-                        onClick={() => setNotifOpen(false)}
-                        className="text-xs font-semibold text-ink-muted hover:text-ink"
-                      >
-                        Tutup
-                      </button>
-                    </div>
-                    {notifications.length === 0 ? (
-                      <p className="rounded-xl bg-muted p-3 text-xs text-ink-secondary">
-                        Semua meja dan pembayaran terpantau aman.
-                      </p>
-                    ) : (
-                      <div className="space-y-2 max-h-64 overflow-y-auto">
-                        {notifications.map((n) => (
-                          <Link
-                            key={n.id}
-                            href={n.href}
-                            onClick={() => setNotifOpen(false)}
-                            className={clsx(
-                              "flex items-start gap-2.5 rounded-xl border p-2.5 text-xs transition-colors",
-                              n.kind === "danger"
-                                ? "border-rented-border bg-rented-bg/60 text-rented-text"
-                                : "border-maint-border bg-maint-bg text-maint-text"
-                            )}
-                          >
-                            {n.kind === "danger" ? (
-                              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                            ) : (
-                              <Clock className="mt-0.5 h-4 w-4 shrink-0" />
-                            )}
-                            <div>
-                              <div className="font-bold">{n.title}</div>
-                              <div className="mt-0.5 text-ink-secondary">{n.detail}</div>
-                            </div>
-                          </Link>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
               <div className="hidden sm:block pl-1">
                 <LiveClockWITA initialServerTimeMs={serverTimeMs} />
               </div>
@@ -366,18 +275,18 @@ export function AppShell({
         onClose={() => {
           if (!user.mustChangePassword) setPwModalOpen(false);
         }}
-        title={user.mustChangePassword ? "Wajib Ganti Password Awal" : "Ganti Password Akun"}
+        title={user.mustChangePassword ? "Wajib Ganti Kata Sandi Awal" : "Ganti Kata Sandi Akun"}
         maxWidthClass="max-w-md"
       >
         <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-4">
           {user.mustChangePassword && (
             <div className="rounded-xl border border-maint-border bg-maint-bg p-3 text-xs text-maint-text">
-              Untuk keamanan, silakan ganti password sementara Anda sebelum melanjutkan.
+              Untuk keamanan, silakan ganti kata sandi sementara Anda sebelum melanjutkan.
             </div>
           )}
           <div>
             <label className="mb-1.5 block text-xs font-bold text-ink">
-              Password Saat Ini <span className="text-danger">*</span>
+              Kata Sandi Saat Ini <span className="text-danger">*</span>
             </label>
             <input
               type="password"
@@ -389,7 +298,7 @@ export function AppShell({
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-bold text-ink">
-              Password Baru <span className="text-danger">*</span>
+              Kata Sandi Baru <span className="text-danger">*</span>
             </label>
             <input
               type="password"
@@ -402,7 +311,7 @@ export function AppShell({
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-bold text-ink">
-              Konfirmasi Password Baru <span className="text-danger">*</span>
+              Konfirmasi Kata Sandi Baru <span className="text-danger">*</span>
             </label>
             <input
               type="password"
@@ -420,7 +329,7 @@ export function AppShell({
               </Button>
             )}
             <Button type="submit" loading={pwSubmitting}>
-              Simpan Password
+              Simpan Kata Sandi
             </Button>
           </div>
         </form>

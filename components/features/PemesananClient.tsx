@@ -11,13 +11,14 @@ import {
   GanttChart,
   Edit3,
   Search,
-  Lock,
   BellRing,
   Check,
   X,
+  Eye,
+  FileText,
 } from "lucide-react";
 import { clsx } from "clsx";
-import type { RoleType } from "@/lib/auth/permissions";
+import { can, type RoleType } from "@/lib/auth/permissions";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
@@ -44,6 +45,7 @@ export interface ReservationItem {
   status: "SCHEDULED" | "ACTIVE" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
   tariffLabel: string;
   estimatedTotal: number;
+  notes: string | null;
   cancelReason: string | null;
   cancelRequestStatus: "NONE" | "PENDING" | "APPROVED" | "REJECTED";
   cancelRequestedAt: string | null;
@@ -71,9 +73,12 @@ export interface CustomerOption {
 interface AvailabilityResponse {
   available: boolean;
   reason?: string;
+  tableCount?: number;
   operatingHoursValid: boolean;
   operatingHoursMessage?: string;
   conflictingTableIds: string[];
+  activeTableIds?: string[];
+  scheduledTableIds?: string[];
   conflict?: {
     reservationId: string;
     reservationCode: string;
@@ -92,12 +97,11 @@ interface AvailabilityResponse {
 
 const DURATION_OPTIONS = [
   { minutes: 60, label: "1 Jam" },
-  { minutes: 90, label: "1,5 Jam" },
   { minutes: 120, label: "2 Jam" },
-  { minutes: 150, label: "2,5 Jam" },
   { minutes: 180, label: "3 Jam" },
   { minutes: 240, label: "4 Jam" },
   { minutes: 300, label: "5 Jam" },
+  { minutes: 360, label: "6 Jam" },
 ];
 
 export function PemesananClient({
@@ -125,7 +129,7 @@ export function PemesananClient({
   const [tables, setTables] = useState<TableOption[]>(initialTables);
   const [customers, setCustomers] = useState<CustomerOption[]>(initialCustomers);
   const [nowMs, setNowMs] = useState<number>(initialServerTimeMs);
-  const isOwner = userRole === "OWNER";
+  const canCancel = can(userRole, "reservation:cancel");
 
   // Filters
   const todayWita = formatTanggalInputWITA(new Date(initialServerTimeMs));
@@ -134,22 +138,28 @@ export function PemesananClient({
   const [showCancelledOnly, setShowCancelledOnly] = useState(false);
   const [viewMode, setViewMode] = useState<"TABLE" | "TIMELINE">("TABLE");
 
-  // Form State
+  // Form State (supports 1 or more tables for one customer)
   const [customerId, setCustomerId] = useState<string>("");
   const [customerSearch, setCustomerSearch] = useState<string>("");
   const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
-  const [tableId, setTableId] = useState<string>(preselectedTableId ?? "");
+  const [selectedTableIds, setSelectedTableIds] = useState<string[]>(
+    preselectedTableId ? [preselectedTableId] : []
+  );
   const [date, setDate] = useState<string>(todayWita);
   const [startTime, setStartTime] = useState<string>(
     formatJamWITA(new Date(initialServerTimeMs + 15 * 60_000))
   );
   const [durationMinutes, setDurationMinutes] = useState<number>(0);
+  const [notes, setNotes] = useState<string>("");
 
   const [availability, setAvailability] = useState<AvailabilityResponse | null>(null);
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Cancel Modal (03D)
+  // Detail Modal
+  const [detailTarget, setDetailTarget] = useState<ReservationItem | null>(null);
+
+  // Cancel Modal
   const [cancelTarget, setCancelTarget] = useState<ReservationItem | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelSubmitting, setCancelSubmitting] = useState(false);
@@ -166,12 +176,13 @@ export function PemesananClient({
   const [newCustAddr, setNewCustAddr] = useState("");
   const [addCustSubmitting, setAddCustSubmitting] = useState(false);
 
-  // Edit Reservation Modal
+  // Edit Reservation Modal (upcoming SCHEDULED reservations only)
   const [editTarget, setEditTarget] = useState<ReservationItem | null>(null);
   const [editTableId, setEditTableId] = useState("");
   const [editDate, setEditDate] = useState("");
   const [editStartTime, setEditStartTime] = useState("");
   const [editDuration, setEditDuration] = useState(120);
+  const [editNotes, setEditNotes] = useState("");
   const [editSubmitting, setEditSubmitting] = useState(false);
 
   useEffect(() => {
@@ -210,9 +221,9 @@ export function PemesananClient({
     void refreshReservations();
   }, [refreshReservations]);
 
-  // Real-time conflict & tariff check whenever form values are filled
+  // Real-time conflict & tariff check from database whenever form values change
   useEffect(() => {
-    if (!tableId || !date || !startTime || durationMinutes <= 0) {
+    if (selectedTableIds.length === 0 || !date || !startTime || durationMinutes < 60) {
       setAvailability(null);
       return;
     }
@@ -224,7 +235,12 @@ export function PemesananClient({
         const res = await fetch("/api/reservations/check", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tableId, date, startTime, durationMinutes }),
+          body: JSON.stringify({
+            tableIds: selectedTableIds,
+            date,
+            startTime,
+            durationMinutes,
+          }),
         });
         if (!cancelled && res.ok) {
           const json = (await res.json()) as AvailabilityResponse;
@@ -239,7 +255,7 @@ export function PemesananClient({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [tableId, date, startTime, durationMinutes]);
+  }, [selectedTableIds, date, startTime, durationMinutes]);
 
   const computeEndTimeText = (start: string, mins: number) => {
     const [hStr = "0", mStr = "0"] = start.split(":");
@@ -249,7 +265,13 @@ export function PemesananClient({
     return `${hh}:${mm}`;
   };
 
-  const selectedTable = tables.find((t) => t.id === tableId);
+  const toggleTableSelection = (id: string) => {
+    setSelectedTableIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const selectedTables = tables.filter((t) => selectedTableIds.includes(t.id));
   const selectedCustomer = customers.find((c) => c.id === customerId);
   const filteredCustomers = useMemo(() => {
     const q = customerSearch.trim().toLowerCase();
@@ -262,12 +284,15 @@ export function PemesananClient({
   }, [customers, customerSearch]);
 
   const conflictingSet = new Set(availability?.conflictingTableIds ?? []);
+  const activeTableSet = new Set(availability?.activeTableIds ?? []);
+  const scheduledTableSet = new Set(availability?.scheduledTableIds ?? []);
+
   const isFormReady =
     Boolean(customerId) &&
-    Boolean(tableId) &&
+    selectedTableIds.length > 0 &&
     Boolean(date) &&
     Boolean(startTime) &&
-    durationMinutes > 0;
+    durationMinutes >= 60;
   const canSubmit = isFormReady && availability?.available === true && !checking;
 
   const handleSubmitBooking = async (e: React.FormEvent) => {
@@ -280,25 +305,35 @@ export function PemesananClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           customerId,
-          tableId,
+          tableIds: selectedTableIds,
           date,
           startTime,
           durationMinutes,
+          notes: notes.trim() || null,
         }),
       });
-      const json = (await res.json()) as { error?: string; reservation?: { code: string } };
+      const json = (await res.json()) as {
+        error?: string;
+        reservation?: { code: string };
+        reservations?: Array<{ code: string }>;
+      };
       if (!res.ok) {
         showToast(json.error ?? "Gagal menyimpan pemesanan.", "error");
         return;
       }
+      const createdCount = json.reservations?.length ?? 1;
+      const codes = json.reservations?.map((r) => r.code).join(", ") ?? json.reservation?.code ?? "";
       showToast(
-        `Pemesanan ${json.reservation?.code ?? ""} berhasil dicatat!`,
+        createdCount > 1
+          ? `${createdCount} pemesanan meja (${codes}) berhasil dicatat!`
+          : `Pemesanan ${codes} berhasil dicatat!`,
         "success"
       );
       setCustomerId("");
       setCustomerSearch("");
-      setTableId("");
+      setSelectedTableIds([]);
       setDurationMinutes(0);
+      setNotes("");
       setAvailability(null);
       await refreshReservations();
     } finally {
@@ -321,7 +356,7 @@ export function PemesananClient({
         showToast(json.error ?? "Gagal membatalkan reservasi.", "error");
         return;
       }
-      showToast(`Reservasi ${cancelTarget.code} dibatalkan dan slot dibebaskan.`, "success");
+      showToast(`Reservasi ${cancelTarget.code} dibatalkan dan meja kembali tersedia.`, "success");
       setCancelTarget(null);
       setCancelReason("");
       await refreshReservations();
@@ -343,7 +378,7 @@ export function PemesananClient({
         showToast(json.error ?? "Gagal menyetujui pembatalan.", "error");
         return;
       }
-      showToast(`Pengajuan batal ${item.code} disetujui & slot dibebaskan.`, "success");
+      showToast(`Pengajuan batal ${item.code} disetujui & meja kembali tersedia.`, "success");
       await refreshReservations();
     } finally {
       setReviewingId(null);
@@ -413,7 +448,8 @@ export function PemesananClient({
     setEditTableId(r.tableId);
     setEditDate(formatTanggalInputWITA(r.startTime));
     setEditStartTime(formatJamWITA(r.startTime));
-    setEditDuration(r.durationMinutes);
+    setEditDuration(Math.max(60, Math.round(r.durationMinutes / 60) * 60));
+    setEditNotes(r.notes ?? "");
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -429,6 +465,7 @@ export function PemesananClient({
           date: editDate,
           startTime: editStartTime,
           durationMinutes: editDuration,
+          notes: editNotes.trim() || null,
         }),
       });
       const json = (await res.json()) as { error?: string };
@@ -449,12 +486,12 @@ export function PemesananClient({
 
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-      {/* Left Form Card (Frames 03A / 03B / 03C) */}
+      {/* Left Form Card */}
       <section className="xl:col-span-5">
         <div className="rounded-2xl border border-line-subtle bg-surface p-6 shadow-[var(--shadow-raised)]">
           <h2 className="text-lg font-extrabold text-ink">Buat Pemesanan Baru</h2>
           <p className="mt-1 text-xs text-ink-secondary">
-            Kolom bertanda (<span className="text-danger font-bold">*</span>) wajib diisi agar tidak terjadi kesalahan catat.
+            Kolom bertanda (<span className="text-danger font-bold">*</span>) wajib diisi. Satu pelanggan dapat memesan lebih dari satu meja sekaligus.
           </p>
 
           <form onSubmit={(e) => void handleSubmitBooking(e)} className="mt-5 space-y-4">
@@ -524,42 +561,8 @@ export function PemesananClient({
               )}
             </div>
 
-            {/* Meja & Tanggal */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-ink">
-                  Pilih Meja <span className="text-danger">*</span>
-                </label>
-                <select
-                  value={tableId}
-                  onChange={(e) => setTableId(e.target.value)}
-                  className={clsx(
-                    "w-full min-h-[44px] rounded-xl border px-3 text-sm font-semibold focus:outline-none focus:ring-2",
-                    availability && !availability.available && availability.conflict
-                      ? "border-rented-border bg-rented-bg text-danger focus:ring-danger/20"
-                      : tableId && availability?.available
-                        ? "border-avail-border bg-avail-bg text-ink focus:ring-avail-border/20"
-                        : "border-line-input bg-surface text-ink focus:ring-brand/20"
-                  )}
-                >
-                  <option value="">-- Pilih meja (1–{tables.length}) --</option>
-                  {tables.map((t) => {
-                    const isMaint = t.status === "MAINTENANCE";
-                    const isBusy = conflictingSet.has(t.id);
-                    return (
-                      <option key={t.id} value={t.id} disabled={isMaint}>
-                        {t.name}
-                        {isMaint
-                          ? " (Perawatan)"
-                          : isBusy
-                            ? " (Bentrok pada jam ini)"
-                            : ""}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-
+            {/* Tanggal, Jam Mulai & Durasi (Satuan Jam) */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-ink">
                   Tanggal Sewa <span className="text-danger">*</span>
@@ -571,10 +574,7 @@ export function PemesananClient({
                   className="w-full min-h-[44px] rounded-xl border border-line-input bg-surface px-3 text-sm font-semibold text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                 />
               </div>
-            </div>
 
-            {/* Jam Mulai & Durasi */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-ink">
                   Jam Mulai (WITA) <span className="text-danger">*</span>
@@ -587,7 +587,9 @@ export function PemesananClient({
                     "w-full min-h-[44px] rounded-xl border px-3 text-sm font-semibold focus:outline-none focus:ring-2",
                     availability && !availability.available
                       ? "border-rented-border bg-rented-bg text-danger"
-                      : tableId && durationMinutes > 0 && availability?.available
+                      : selectedTableIds.length > 0 &&
+                          durationMinutes >= 60 &&
+                          availability?.available
                         ? "border-avail-border bg-avail-bg text-ink"
                         : "border-line-input bg-surface text-ink"
                   )}
@@ -596,14 +598,14 @@ export function PemesananClient({
 
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-ink">
-                  Durasi Sewa <span className="text-danger">*</span>
+                  Durasi (Jam) <span className="text-danger">*</span>
                 </label>
                 <select
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(Number(e.target.value))}
                   className="w-full min-h-[44px] rounded-xl border border-line-input bg-surface px-3 text-sm font-semibold text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                 >
-                  <option value={0}>-- Pilih durasi --</option>
+                  <option value={0}>-- Pilih jam --</option>
                   {DURATION_OPTIONS.map((opt) => (
                     <option key={opt.minutes} value={opt.minutes}>
                       {opt.label}{" "}
@@ -616,8 +618,92 @@ export function PemesananClient({
               </div>
             </div>
 
-            {/* Dynamic Validation & Tariff Box (03A Empty / 03B Valid / 03C Conflict) */}
-            {!tableId || durationMinutes === 0 || !availability ? (
+            {/* Multi-Table Selection (1 Customer -> M Reservations) */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="text-xs font-bold text-ink">
+                  Pilih Meja ({selectedTableIds.length} dipilih){" "}
+                  <span className="text-danger">*</span>
+                </label>
+                {selectedTableIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTableIds([])}
+                    className="text-[11px] font-bold text-ink-secondary hover:text-danger"
+                  >
+                    Hapus pilihan
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {tables.map((t) => {
+                  const isMaint = t.status === "MAINTENANCE";
+                  const isSelected = selectedTableIds.includes(t.id);
+                  const isBusy = conflictingSet.has(t.id);
+                  const isActive = activeTableSet.has(t.id);
+                  const isScheduled = scheduledTableSet.has(t.id);
+
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      disabled={isMaint}
+                      onClick={() => toggleTableSelection(t.id)}
+                      className={clsx(
+                        "flex flex-col items-start rounded-xl border px-3 py-2 text-left text-xs transition-all",
+                        isMaint
+                          ? "cursor-not-allowed border-maint-border/60 bg-maint-bg/60 text-maint-text opacity-75"
+                          : isSelected && isBusy
+                            ? "border-rented-border bg-rented-bg text-danger ring-2 ring-danger/30"
+                            : isSelected
+                              ? "border-brand bg-brand text-surface shadow-[0_2px_0_var(--brand-primary-lip)]"
+                              : isBusy
+                                ? "border-rented-border/60 bg-rented-bg/40 text-rented-text hover:bg-rented-bg/70"
+                                : "border-line-input bg-surface text-ink hover:border-brand hover:bg-avail-bg/50"
+                      )}
+                    >
+                      <span className="font-extrabold">{t.name}</span>
+                      <span
+                        className={clsx(
+                          "mt-0.5 text-[10px] font-semibold",
+                          isSelected && !isBusy ? "text-surface/85" : "text-ink-secondary"
+                        )}
+                      >
+                        {isMaint
+                          ? "Perawatan"
+                          : isActive
+                            ? "Sedang digunakan"
+                            : isScheduled || isBusy
+                              ? "Dipesan"
+                              : "Tersedia"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Kolom Catatan Reservasi */}
+            <div>
+              <label
+                htmlFor="reservation-notes"
+                className="mb-1.5 block text-xs font-bold text-ink"
+              >
+                Catatan Reservasi (Opsional)
+              </label>
+              <textarea
+                id="reservation-notes"
+                rows={2}
+                maxLength={300}
+                placeholder="Contoh: Minta meja dekat jendela / rombongan 2 meja / butuh bantuan Game Master"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="w-full rounded-xl border border-line-input bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+              />
+            </div>
+
+            {/* Dynamic Validation & Tariff Box */}
+            {selectedTableIds.length === 0 || durationMinutes < 60 || !availability ? (
               <div className="rounded-2xl border border-line-subtle bg-muted p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-extrabold text-ink">
@@ -626,12 +712,11 @@ export function PemesananClient({
                   <span className="text-lg font-extrabold text-ink">Rp0</span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                  Pilih meja, jam mulai, dan durasi untuk menghitung tarif otomatis (Reguler Rp50.000/jam atau Happy Hour Rp30.000/jam).
+                  Pilih satu atau lebih meja, jam mulai, dan durasi (kelipatan 1 jam) untuk menghitung tarif otomatis.
                 </p>
               </div>
             ) : (
               <>
-                {/* Conflict or Valid Availability Banner */}
                 {availability.available ? (
                   <div className="flex items-start gap-2.5 rounded-2xl border border-avail-border bg-avail-bg p-4 text-xs">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-avail-border" />
@@ -640,7 +725,7 @@ export function PemesananClient({
                         JADWAL TERSEDIA &amp; AMAN
                       </div>
                       <p className="mt-0.5 text-ink">
-                        <strong>{selectedTable?.name}</strong> bebas bentrok pada pukul{" "}
+                        <strong>{selectedTables.map((t) => t.name).join(", ")}</strong> tersedia pada pukul{" "}
                         <strong>
                           {startTime} – {computeEndTimeText(startTime, durationMinutes)} WITA
                         </strong>
@@ -721,7 +806,9 @@ export function PemesananClient({
                 disabled={!canSubmit}
                 loading={submitting}
               >
-                Konfirmasi &amp; Simpan Pemesanan
+                {selectedTableIds.length > 1
+                  ? `Konfirmasi & Simpan ${selectedTableIds.length} Meja`
+                  : "Konfirmasi & Simpan Pemesanan"}
               </Button>
             )}
           </form>
@@ -731,7 +818,7 @@ export function PemesananClient({
       {/* Right Schedule Table / Timeline Card */}
       <section className="xl:col-span-7 space-y-5">
         {/* Pending Customer Cancellation Requests Panel */}
-        {pendingRequests.length > 0 && (
+        {pendingRequests.length > 0 && canCancel && (
           <div className="rounded-2xl border border-maint-border bg-maint-bg/70 p-5 shadow-[var(--shadow-raised)] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-extrabold text-maint-text">
@@ -739,71 +826,55 @@ export function PemesananClient({
                 Permintaan Pembatalan Pelanggan ({pendingRequests.length})
               </div>
               <span className="text-[11px] font-semibold text-ink-secondary">
-                Di bawah 24 jam hanya dapat disetujui oleh Owner
+                Dapat diproses oleh Pemilik maupun Kasir
               </span>
             </div>
 
             <div className="space-y-2.5">
-              {pendingRequests.map((reqItem) => {
-                const startMs = new Date(reqItem.startTime).getTime();
-                const isUnder24h = startMs - nowMs < 24 * 60 * 60 * 1000;
-                const lockedForUser = isUnder24h && !isOwner;
-                return (
-                  <div
-                    key={reqItem.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-subtle bg-surface p-3.5 text-xs"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2 font-extrabold text-ink">
-                        <span>
-                          {reqItem.code} • {reqItem.table.name} — {reqItem.customer.fullName}
-                        </span>
-                        {isUnder24h && (
-                          <Badge tone="red">
-                            <Lock className="h-3 w-3" />
-                            &lt; 24 Jam (Khusus Owner)
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="text-ink-secondary">
-                        Jadwal: {formatTanggalWITA(reqItem.startTime)}{" "}
-                        {formatJamWITA(reqItem.startTime)}–{formatJamWITA(reqItem.endTime)} WITA •{" "}
-                        Alasan: <strong className="text-ink">{reqItem.cancelReason}</strong>
-                      </div>
+              {pendingRequests.map((reqItem) => (
+                <div
+                  key={reqItem.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-subtle bg-surface p-3.5 text-xs"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2 font-extrabold text-ink">
+                      <span>
+                        {reqItem.code} • {reqItem.table.name} — {reqItem.customer.fullName}
+                      </span>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={reviewingId === reqItem.id}
-                        onClick={() => {
-                          setRejectTarget(reqItem);
-                          setRejectNote("");
-                        }}
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        Tolak
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        disabled={lockedForUser || reviewingId === reqItem.id}
-                        loading={reviewingId === reqItem.id}
-                        title={
-                          lockedForUser
-                            ? "Jadwal kurang dari 24 jam — hanya Owner yang dapat menyetujui pembatalan"
-                            : "Setujui dan batalkan reservasi"
-                        }
-                        onClick={() => void handleApproveCancelRequest(reqItem)}
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        {lockedForUser ? "Khusus Owner" : "Setujui Batal"}
-                      </Button>
+                    <div className="text-ink-secondary">
+                      Jadwal: {formatTanggalWITA(reqItem.startTime)}{" "}
+                      {formatJamWITA(reqItem.startTime)}–{formatJamWITA(reqItem.endTime)} WITA •{" "}
+                      Alasan: <strong className="text-ink">{reqItem.cancelReason}</strong>
                     </div>
                   </div>
-                );
-              })}
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={reviewingId === reqItem.id}
+                      onClick={() => {
+                        setRejectTarget(reqItem);
+                        setRejectNote("");
+                      }}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Tolak
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={reviewingId === reqItem.id}
+                      loading={reviewingId === reqItem.id}
+                      onClick={() => void handleApproveCancelRequest(reqItem)}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Setujui Batal
+                    </Button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -862,7 +933,7 @@ export function PemesananClient({
                   )}
                 >
                   <GanttChart className="h-3.5 w-3.5" />
-                  Timeline
+                  Linimasa
                 </button>
               </div>
 
@@ -917,7 +988,7 @@ export function PemesananClient({
                       <th className="px-3 py-3">Pelanggan</th>
                       <th className="px-3 py-3">Jadwal (WITA)</th>
                       <th className="px-3 py-3">Tarif &amp; Total</th>
-                      <th className="px-3 py-3">Sisa Billing</th>
+                      <th className="px-3 py-3">Status</th>
                       <th className="px-3 py-3 text-right">Aksi</th>
                     </tr>
                   </thead>
@@ -964,6 +1035,15 @@ export function PemesananClient({
                             <div className="mt-0.5 text-ink-secondary">
                               {r.customer.phone}
                             </div>
+                            {r.notes && (
+                              <div
+                                className="mt-1 inline-flex max-w-[170px] items-center gap-1 truncate rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary"
+                                title={r.notes}
+                              >
+                                <FileText className="h-3 w-3 shrink-0" />
+                                <span className="truncate">{r.notes}</span>
+                              </div>
+                            )}
                           </td>
                           <td className="px-3 py-3.5 align-top whitespace-nowrap">
                             <div className="font-bold text-ink">
@@ -994,7 +1074,10 @@ export function PemesananClient({
                               <div>
                                 <Badge tone="red">Dibatalkan</Badge>
                                 {r.cancelReason && (
-                                  <div className="mt-1 text-[11px] text-ink-secondary max-w-[150px] truncate" title={r.cancelReason}>
+                                  <div
+                                    className="mt-1 text-[11px] text-ink-secondary max-w-[150px] truncate"
+                                    title={r.cancelReason}
+                                  >
                                     {r.cancelReason}
                                   </div>
                                 )}
@@ -1006,20 +1089,20 @@ export function PemesananClient({
                                   Sisa {formatDurasiCountdown(remMin)}
                                 </Badge>
                                 <div className="mt-1 text-[11px] text-ink-secondary">
-                                  Sedang main
+                                  Sedang digunakan
                                 </div>
                               </div>
                             ) : isUpcoming ? (
                               <div className="space-y-1">
-                                <Badge tone="green">
+                                <Badge tone="blue">
                                   <Clock className="h-3 w-3" />
                                   {formatDurasiCountdown(remMin)} lagi
                                 </Badge>
                                 {r.cancelRequestStatus === "PENDING" ? (
-                                  <Badge tone="amber">Req. Batal</Badge>
+                                  <Badge tone="amber">Pengajuan Batal</Badge>
                                 ) : (
                                   <div className="text-[11px] text-ink-secondary">
-                                    Belum mulai
+                                    Dipesan
                                   </div>
                                 )}
                               </div>
@@ -1035,45 +1118,46 @@ export function PemesananClient({
                             )}
                           </td>
                           <td className="px-3 py-3.5 align-top text-right">
-                            {r.status === "CANCELLED" ? (
-                              <span className="font-semibold text-danger">Batal</span>
-                            ) : r.transaction?.status === "PAID" ? (
-                              <span className="font-bold text-avail-border">
-                                Lunas
-                              </span>
-                            ) : (
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  title="Ubah / perpanjang jadwal"
-                                  onClick={() => openEditModal(r)}
-                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-line-input bg-surface px-2.5 text-xs font-bold text-ink hover:bg-muted"
-                                >
-                                  <Edit3 className="h-3 w-3" />
-                                  Ubah
-                                </button>
-                                {startMs - nowMs < 24 * 60 * 60 * 1000 && !isOwner ? (
-                                  <span
-                                    title="Jadwal di bawah 24 jam hanya dapat dibatalkan oleh Owner"
-                                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-maint-border bg-maint-bg px-2.5 text-[11px] font-bold text-maint-text cursor-not-allowed"
-                                  >
-                                    <Lock className="h-3 w-3" />
-                                    Owner
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setCancelTarget(r);
-                                      setCancelReason(r.cancelReason ?? "");
-                                    }}
-                                    className="inline-flex min-h-[34px] items-center rounded-lg border border-rented-border bg-surface px-2.5 text-xs font-bold text-danger hover:bg-rented-bg"
-                                  >
-                                    Batal
-                                  </button>
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                title="Lihat detail reservasi"
+                                onClick={() => setDetailTarget(r)}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-line-input bg-surface px-2 text-xs font-bold text-ink-secondary hover:bg-muted hover:text-ink"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                Detail
+                              </button>
+
+                              {r.status !== "CANCELLED" &&
+                                r.transaction?.status !== "PAID" && (
+                                  <>
+                                    {isUpcoming && (
+                                      <button
+                                        type="button"
+                                        title="Ubah jadwal reservasi"
+                                        onClick={() => openEditModal(r)}
+                                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-line-input bg-surface px-2.5 text-xs font-bold text-ink hover:bg-muted"
+                                      >
+                                        <Edit3 className="h-3 w-3" />
+                                        Ubah
+                                      </button>
+                                    )}
+                                    {canCancel && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setCancelTarget(r);
+                                          setCancelReason(r.cancelReason ?? "");
+                                        }}
+                                        className="inline-flex min-h-[34px] items-center rounded-lg border border-rented-border bg-surface px-2.5 text-xs font-bold text-danger hover:bg-rented-bg"
+                                      >
+                                        Batal
+                                      </button>
+                                    )}
+                                  </>
                                 )}
-                              </div>
-                            )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1083,10 +1167,10 @@ export function PemesananClient({
               </div>
             )
           ) : (
-            /* Timeline View per Table (10.00 - 23.00 WITA) */
+            /* Linimasa View per Meja (10.00 - 23.00 WITA) */
             <div className="mt-4 space-y-2 overflow-x-auto">
               <div className="text-xs font-semibold text-ink-secondary">
-                Tampilan Timeline Tanggal:{" "}
+                Tampilan Linimasa Tanggal:{" "}
                 <strong className="text-ink">{timelineDate}</strong> (10.00 – 23.00 WITA)
               </div>
               <div className="min-w-[640px] rounded-xl border border-line-subtle bg-muted p-3 space-y-2">
@@ -1111,7 +1195,7 @@ export function PemesananClient({
                           const startJam = formatJamWITA(r.startTime);
                           const [sh = 10, sm = 0] = startJam.split(":").map(Number);
                           const startMinFrom10 = Math.max(0, (sh - 10) * 60 + sm);
-                          const totalSpanMin = 13 * 60; // 10:00..23:00
+                          const totalSpanMin = 13 * 60;
                           const leftPct = (startMinFrom10 / totalSpanMin) * 100;
                           const widthPct = Math.min(
                             100 - leftPct,
@@ -1121,7 +1205,7 @@ export function PemesananClient({
                             <div
                               key={r.id}
                               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                              title={`${r.code} ${r.customer.fullName} (${startJam} - ${formatJamWITA(r.endTime)})`}
+                              title={`${r.code} ${r.customer.fullName} (${startJam} - ${formatJamWITA(r.endTime)})${r.notes ? ` • Catatan: ${r.notes}` : ""}`}
                               className={clsx(
                                 "absolute top-1 bottom-1 flex items-center overflow-hidden rounded-md px-2 text-[10px] font-bold text-surface",
                                 r.status === "ACTIVE" ? "bg-danger" : "bg-brand"
@@ -1141,7 +1225,81 @@ export function PemesananClient({
         </div>
       </section>
 
-      {/* Modal 03D: Batalkan Reservasi? */}
+      {/* Modal: Detail Reservasi (menampilkan Catatan) */}
+      <Modal
+        open={detailTarget !== null}
+        onClose={() => setDetailTarget(null)}
+        title={`Detail Reservasi — ${detailTarget?.code ?? ""}`}
+        maxWidthClass="max-w-md"
+      >
+        {detailTarget && (
+          <div className="space-y-4 text-xs">
+            <div className="rounded-xl border border-line-subtle bg-muted p-4 space-y-2">
+              <div className="flex justify-between">
+                <span className="text-ink-secondary">Kode Reservasi</span>
+                <span className="font-extrabold text-ink">{detailTarget.code}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-ink-secondary">Meja</span>
+                <span className="font-bold text-ink">{detailTarget.table.name}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-ink-secondary">Pelanggan</span>
+                <span className="font-bold text-ink">
+                  {detailTarget.customer.fullName} ({detailTarget.customer.phone})
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-ink-secondary">Jadwal</span>
+                <span className="font-bold text-ink">
+                  {formatHariTanggalWITA(detailTarget.startTime)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-ink-secondary">Waktu &amp; Durasi</span>
+                <span className="font-bold text-ink">
+                  {formatJamWITA(detailTarget.startTime)} – {formatJamWITA(detailTarget.endTime)} WITA (
+                  {formatDurasi(detailTarget.durationMinutes)})
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-ink-secondary">Tarif &amp; Total</span>
+                <span className="font-extrabold text-brand">
+                  {formatRupiah(detailTarget.estimatedTotal)} ({detailTarget.tariffLabel})
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-line-subtle bg-surface p-4">
+              <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
+                Catatan Reservasi
+              </div>
+              <p className="text-sm text-ink leading-relaxed">
+                {detailTarget.notes ? (
+                  detailTarget.notes
+                ) : (
+                  <span className="italic text-ink-muted">Tidak ada catatan.</span>
+                )}
+              </p>
+            </div>
+
+            {detailTarget.status === "CANCELLED" && detailTarget.cancelReason && (
+              <div className="rounded-xl border border-rented-border bg-rented-bg/40 p-3.5">
+                <div className="font-bold text-danger">Alasan Pembatalan</div>
+                <p className="mt-0.5 text-ink">{detailTarget.cancelReason}</p>
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <Button variant="outline" onClick={() => setDetailTarget(null)}>
+                Tutup
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal: Batalkan Reservasi */}
       <Modal
         open={cancelTarget !== null}
         onClose={() => setCancelTarget(null)}
@@ -1163,6 +1321,11 @@ export function PemesananClient({
                 {formatJamWITA(cancelTarget.endTime)} WITA (
                 {formatDurasi(cancelTarget.durationMinutes)})
               </div>
+              {cancelTarget.notes && (
+                <div className="text-ink-secondary">
+                  Catatan: {cancelTarget.notes}
+                </div>
+              )}
               <div className="pt-1 font-extrabold text-danger">
                 Estimasi Biaya: {formatRupiah(cancelTarget.estimatedTotal)}
               </div>
@@ -1171,15 +1334,6 @@ export function PemesananClient({
             <p className="text-xs leading-relaxed text-ink-secondary">
               Setelah dibatalkan, slot <strong>{cancelTarget.table.name}</strong> pada jam tersebut langsung tersedia kembali untuk pelanggan lain dan tagihan belum lunas terkait akan dibatalkan.
             </p>
-
-            {new Date(cancelTarget.startTime).getTime() - nowMs < 24 * 60 * 60 * 1000 && (
-              <div className="flex items-start gap-2 rounded-xl border border-maint-border bg-maint-bg p-3 text-xs font-semibold text-maint-text">
-                <Lock className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>
-                  Otorisasi Khusus Owner: Jadwal berada di bawah 24 jam sebelum mulai.
-                </span>
-              </div>
-            )}
 
             <div>
               <label className="mb-1.5 block text-xs font-bold text-ink">
@@ -1271,7 +1425,7 @@ export function PemesananClient({
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-bold text-ink">
-              Nomor Telepon / WhatsApp <span className="text-danger">*</span>
+              Nomor Telepon <span className="text-danger">*</span>
             </label>
             <input
               type="tel"
@@ -1305,7 +1459,7 @@ export function PemesananClient({
         </form>
       </Modal>
 
-      {/* Modal: Ubah / Perpanjang Jadwal */}
+      {/* Modal: Ubah Jadwal Reservasi Mendatang */}
       <Modal
         open={editTarget !== null}
         onClose={() => setEditTarget(null)}
@@ -1348,7 +1502,7 @@ export function PemesananClient({
             </div>
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-bold text-ink">Durasi</label>
+            <label className="mb-1.5 block text-xs font-bold text-ink">Durasi (Jam)</label>
             <select
               value={editDuration}
               onChange={(e) => setEditDuration(Number(e.target.value))}
@@ -1360,6 +1514,19 @@ export function PemesananClient({
                 </option>
               ))}
             </select>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-ink">
+              Catatan Reservasi (Opsional)
+            </label>
+            <textarea
+              rows={2}
+              maxLength={300}
+              value={editNotes}
+              onChange={(e) => setEditNotes(e.target.value)}
+              placeholder="Catatan tambahan..."
+              className="w-full rounded-xl border border-line-input bg-surface px-3.5 py-2 text-sm"
+            />
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setEditTarget(null)}>

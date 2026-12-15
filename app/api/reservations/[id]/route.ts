@@ -38,6 +38,25 @@ export async function PATCH(
       { status: 400 }
     );
   }
+  const nowCheck = new Date();
+  if (
+    existing.status === "ACTIVE" ||
+    (existing.startTime <= nowCheck && existing.endTime > nowCheck)
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Reservasi yang sedang berlangsung tidak dapat diubah atau ditambah durasi penyewaannya.",
+      },
+      { status: 400 }
+    );
+  }
+  if (existing.status === "COMPLETED") {
+    return NextResponse.json(
+      { error: "Reservasi yang sudah selesai tidak dapat diubah." },
+      { status: 400 }
+    );
+  }
   if (existing.transaction?.status === "PAID") {
     return NextResponse.json(
       { error: "Transaksi reservasi ini sudah lunas dan tidak dapat diubah." },
@@ -98,6 +117,11 @@ export async function PATCH(
           ? "SCHEDULED"
           : "COMPLETED";
 
+    const normalizedNotes =
+      parsed.data.notes !== undefined
+        ? parsed.data.notes?.trim() || null
+        : existing.notes;
+
     const updated = await prisma.$transaction(async (tx) => {
       const res = await tx.reservation.update({
         where: { id: existing.id },
@@ -113,14 +137,13 @@ export async function PATCH(
           happyHourRate: tarif.happyHourRate,
           regularRate: tarif.regularRate,
           estimatedTotal: tarif.totalAmount,
+          notes: normalizedNotes,
         },
         include: { table: true, customer: true },
       });
 
       if (existing.transaction && existing.transaction.status === "UNPAID") {
-        const hoursText = Number.isInteger(parsed.data.durationMinutes / 60)
-          ? `${parsed.data.durationMinutes / 60} Jam`
-          : `${(parsed.data.durationMinutes / 60).toFixed(1).replace(".", ",")} Jam`;
+        const hoursText = `${parsed.data.durationMinutes / 60} Jam`;
         const shortTag =
           tarif.tariffLabel === "Happy Hour"
             ? "HH"
@@ -129,7 +152,9 @@ export async function PATCH(
               : "Campuran";
         const nextTotal = Math.max(
           0,
-          tarif.totalAmount + existing.transaction.addonTotal - existing.transaction.discountAmount
+          tarif.totalAmount +
+            existing.transaction.addonTotal -
+            existing.transaction.discountAmount
         );
         await tx.transaction.update({
           where: { id: existing.transaction.id },

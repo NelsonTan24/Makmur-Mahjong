@@ -62,32 +62,3 @@ export async function PATCH(
 
   return NextResponse.json({ customer: updated });
 }
-
-export async function DELETE(
-  _req: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
-  const auth = await requireApiAuth("customer:delete");
-  if (!auth.ok) return auth.response;
-
-  const { id } = await context.params;
-  const existing = await prisma.customer.findUnique({ where: { id } });
-  if (!existing || existing.isDeleted) {
-    return NextResponse.json({ error: "Pelanggan tidak ditemukan." }, { status: 404 });
-  }
-
-  await prisma.customer.update({
-    where: { id },
-    data: { isDeleted: true },
-  });
-
-  await writeAuditLog({
-    userId: auth.user.id,
-    action: "CUSTOMER_DELETED",
-    entityType: "Customer",
-    entityId: existing.id,
-    summary: `Menghapus (soft-delete) pelanggan ${existing.code} (${existing.fullName})`,
-  });
-
-  return NextResponse.json({ ok: true });
-}

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { writeAuditLog } from "@/lib/audit";
-import type { RoleType } from "@/lib/auth/permissions";
+import { can, type RoleType } from "@/lib/auth/permissions";
 
 export const CANCEL_WINDOW_HOURS = 24;
 export const CANCEL_WINDOW_MS = CANCEL_WINDOW_HOURS * 60 * 60 * 1000;
@@ -25,8 +25,7 @@ export class CancellationError extends Error {
 }
 
 /**
- * Staff / Owner direct cancellation.
- * Bookings within 24 hours of startTime may ONLY be cancelled by OWNER.
+ * Pembatalan reservasi langsung oleh Pemilik, Manajer, atau Kasir.
  */
 export async function directCancelReservation(params: {
   reservationId: string;
@@ -35,6 +34,14 @@ export async function directCancelReservation(params: {
   reason: string;
   now?: Date;
 }) {
+  if (!can(params.actorRole, "reservation:cancel")) {
+    throw new CancellationError(
+      "Anda tidak memiliki hak akses untuk membatalkan pemesanan meja.",
+      403,
+      "FORBIDDEN"
+    );
+  }
+
   const now = params.now ?? new Date();
   const existing = await prisma.reservation.findUnique({
     where: { id: params.reservationId },
@@ -60,18 +67,9 @@ export async function directCancelReservation(params: {
   }
   if (existing.transaction?.status === "PAID") {
     throw new CancellationError(
-      "Transaksi sudah lunas. Gunakan fitur Void oleh Owner/Manajer pada halaman Transaksi.",
+      "Transaksi sudah lunas. Gunakan fitur pembatalan transaksi (Void) oleh Pemilik/Manajer pada halaman Transaksi.",
       400,
       "ALREADY_PAID"
-    );
-  }
-
-  const under24h = isWithin24Hours(existing.startTime, now);
-  if (under24h && params.actorRole !== "OWNER") {
-    throw new CancellationError(
-      "Jadwal sudah kurang dari 24 jam. Pembatalan di bawah 24 jam hanya dapat dilakukan oleh Owner.",
-      403,
-      "UNDER_24H_OWNER_ONLY"
     );
   }
 
@@ -88,9 +86,7 @@ export async function directCancelReservation(params: {
               cancelRequestStatus: "APPROVED" as const,
               cancelDecisionAt: now,
               cancelDecisionById: params.actorUserId,
-              cancelDecisionNote: under24h
-                ? "Disetujui & dibatalkan langsung oleh Owner (< 24 jam)"
-                : "Disetujui & dibatalkan oleh staf",
+              cancelDecisionNote: "Disetujui dan dibatalkan oleh staf",
             }
           : {}),
       },
@@ -116,15 +112,14 @@ export async function directCancelReservation(params: {
     action: "RESERVATION_CANCELLED",
     entityType: "Reservation",
     entityId: existing.id,
-    summary: `Membatalkan ${existing.code} (${existing.table.name}, ${existing.customer.fullName})${under24h ? " [Otorisasi Owner < 24 jam]" : ""}. Alasan: ${params.reason}`,
+    summary: `Membatalkan ${existing.code} (${existing.table.name}, ${existing.customer.fullName}). Alasan: ${params.reason}`,
   });
 
   return updated;
 }
 
 /**
- * Staff / Owner reviews a PENDING customer cancellation request (APPROVE or REJECT).
- * Approving a reservation within 24 hours of startTime is strictly restricted to OWNER.
+ * Peninjauan pengajuan pembatalan pelanggan (Setujui atau Tolak) oleh Pemilik, Manajer, atau Kasir.
  */
 export async function reviewCancelRequest(params: {
   reservationId: string;
@@ -134,6 +129,14 @@ export async function reviewCancelRequest(params: {
   note?: string;
   now?: Date;
 }) {
+  if (!can(params.actorRole, "reservation:cancel")) {
+    throw new CancellationError(
+      "Anda tidak memiliki hak akses untuk memproses pembatalan pemesanan meja.",
+      403,
+      "FORBIDDEN"
+    );
+  }
+
   const now = params.now ?? new Date();
   const existing = await prisma.reservation.findUnique({
     where: { id: params.reservationId },
@@ -184,18 +187,9 @@ export async function reviewCancelRequest(params: {
   // APPROVE
   if (existing.transaction?.status === "PAID") {
     throw new CancellationError(
-      "Transaksi sudah lunas. Gunakan Void oleh Owner/Manajer sebelum membatalkan.",
+      "Transaksi sudah lunas. Gunakan pembatalan transaksi (Void) oleh Pemilik/Manajer sebelum membatalkan.",
       400,
       "ALREADY_PAID"
-    );
-  }
-
-  const under24h = isWithin24Hours(existing.startTime, now);
-  if (under24h && params.actorRole !== "OWNER") {
-    throw new CancellationError(
-      "Jadwal sudah di bawah 24 jam. Persetujuan pembatalan di bawah 24 jam hanya dapat dilakukan oleh Owner.",
-      403,
-      "UNDER_24H_OWNER_ONLY"
     );
   }
 
@@ -234,7 +228,7 @@ export async function reviewCancelRequest(params: {
     action: "RESERVATION_CANCEL_APPROVED",
     entityType: "Reservation",
     entityId: existing.id,
-    summary: `Menyetujui pengajuan pembatalan ${existing.code} (${existing.table.name}, ${existing.customer.fullName})${under24h ? " [Otorisasi Owner < 24 jam]" : ""}`,
+    summary: `Menyetujui pengajuan pembatalan ${existing.code} (${existing.table.name}, ${existing.customer.fullName})`,
   });
 
   return updated;

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function ForbiddenPage() {
   const user = await getCurrentUser();
   const backHref = user ? "/dashboard" : "/";
-  const backLabel = user ? "Kembali ke Dashboard" : "Kembali ke Beranda";
+  const backLabel = user ? "Kembali ke Dasbor" : "Kembali ke Halaman Masuk";
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 text-center">
@@ -21,7 +21,7 @@ export default async function ForbiddenPage() {
         </div>
         <h1 className="text-xl font-extrabold text-ink">403 — Akses Ditolak</h1>
         <p className="mt-2 text-sm text-ink-secondary">
-          Menu atau halaman ini khusus untuk peran tertentu (misalnya Owner / Pemilik). Hubungi Bapak Hendra jika Anda membutuhkan akses tambahan.
+          Menu atau halaman ini khusus untuk peran tertentu (misalnya Pemilik). Hubungi Bapak Hendra jika Anda membutuhkan akses tambahan.
         </p>
         <Link
           href={backHref}
