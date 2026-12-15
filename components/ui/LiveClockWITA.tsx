@@ -18,8 +18,13 @@ export function LiveClockWITA({ initialServerTimeMs, inline = false }: LiveClock
 
   useEffect(() => {
     const id = setInterval(() => {
-      setNow(new Date(Date.now() + offsetMs));
-    }, 1000);
+      const next = new Date(Date.now() + offsetMs);
+      setNow((prev) =>
+        Math.floor(prev.getTime() / 60_000) === Math.floor(next.getTime() / 60_000)
+          ? prev
+          : next
+      );
+    }, 15_000);
     return () => clearInterval(id);
   }, [offsetMs]);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -82,33 +82,58 @@ export function AppShell({
   const [pwSubmitting, setPwSubmitting] = useState(false);
 
   const [idleWarningOpen, setIdleWarningOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const idleWarningRef = useRef(false);
 
-  const visibleNav = NAV_ITEMS.filter((item) => can(user.role, item.permission));
+  const visibleNav = useMemo(
+    () => NAV_ITEMS.filter((item) => can(user.role, item.permission)),
+    [user.role]
+  );
 
   const handleLogout = useCallback(async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
-  }, [router]);
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } catch {
+      setLoggingOut(false);
+    }
+  }, [loggingOut, router]);
 
-  // 30-minute idle timeout with 28-minute warning
+  // 30-minute idle timeout with 28-minute warning (throttled activity listener)
   useEffect(() => {
     let warnTimer: ReturnType<typeof setTimeout>;
     let logoutTimer: ReturnType<typeof setTimeout>;
+    let lastResetAt = 0;
 
-    const resetTimers = () => {
+    const scheduleTimers = () => {
       clearTimeout(warnTimer);
       clearTimeout(logoutTimer);
-      setIdleWarningOpen(false);
-      warnTimer = setTimeout(() => setIdleWarningOpen(true), 28 * 60 * 1000);
+      if (idleWarningRef.current) {
+        idleWarningRef.current = false;
+        setIdleWarningOpen(false);
+      }
+      warnTimer = setTimeout(() => {
+        idleWarningRef.current = true;
+        setIdleWarningOpen(true);
+      }, 28 * 60 * 1000);
       logoutTimer = setTimeout(() => {
         void handleLogout();
       }, 30 * 60 * 1000);
     };
 
+    const resetTimers = () => {
+      const now = Date.now();
+      if (now - lastResetAt < 5_000 && !idleWarningRef.current) return;
+      lastResetAt = now;
+      scheduleTimers();
+    };
+
     const events = ["mousedown", "keydown", "touchstart", "scroll"] as const;
     events.forEach((ev) => window.addEventListener(ev, resetTimers, { passive: true }));
-    resetTimers();
+    scheduleTimers();
 
     return () => {
       clearTimeout(warnTimer);
@@ -197,6 +222,7 @@ export function AppShell({
         <Button
           variant="danger"
           fullWidth
+          loading={loggingOut}
           onClick={() => void handleLogout()}
           aria-label="Keluar dari sistem"
         >

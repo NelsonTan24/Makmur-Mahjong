@@ -29,26 +29,33 @@ export async function GET(req: NextRequest) {
       ? { ...baseWhere, status: statusParam as "UNPAID" | "PAID" }
       : baseWhere;
 
-  const [allCount, unpaidCount, paidCount, totalFiltered, rows, settings] =
-    await Promise.all([
-      prisma.transaction.count({ where: baseWhere }),
-      prisma.transaction.count({ where: { ...baseWhere, status: "UNPAID" } }),
-      prisma.transaction.count({ where: { ...baseWhere, status: "PAID" } }),
-      prisma.transaction.count({ where: filteredWhere }),
-      prisma.transaction.findMany({
-        where: filteredWhere,
-        orderBy: [{ status: "desc" }, { createdAt: "desc" }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        include: {
-          table: { select: { id: true, name: true, number: true } },
-          customer: { select: { id: true, code: true, fullName: true, phone: true } },
-          cashier: { select: { id: true, fullName: true } },
-          reservation: { select: { id: true, code: true, startTime: true, endTime: true, tariffLabel: true } },
+  const [allCount, unpaidCount, paidCount, rows, settings] = await Promise.all([
+    prisma.transaction.count({ where: baseWhere }),
+    prisma.transaction.count({ where: { ...baseWhere, status: "UNPAID" } }),
+    prisma.transaction.count({ where: { ...baseWhere, status: "PAID" } }),
+    prisma.transaction.findMany({
+      where: filteredWhere,
+      orderBy: [{ status: "desc" }, { createdAt: "desc" }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: {
+        table: { select: { id: true, name: true, number: true } },
+        customer: { select: { id: true, code: true, fullName: true, phone: true } },
+        cashier: { select: { id: true, fullName: true } },
+        reservation: {
+          select: { id: true, code: true, startTime: true, endTime: true, tariffLabel: true },
         },
-      }),
-      getSystemSettings(),
-    ]);
+      },
+    }),
+    getSystemSettings(),
+  ]);
+
+  const totalFiltered =
+    statusParam === "UNPAID"
+      ? unpaidCount
+      : statusParam === "PAID"
+        ? paidCount
+        : allCount;
 
   return NextResponse.json({
     counts: {

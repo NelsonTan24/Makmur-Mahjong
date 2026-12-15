@@ -1,61 +1,68 @@
 export const WITA_TIMEZONE = "Asia/Makassar";
 
+const IDR_FORMATTER = new Intl.NumberFormat("id-ID", {
+  maximumFractionDigits: 0,
+});
+
+const JAM_WITA_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  timeZone: WITA_TIMEZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+const TANGGAL_WITA_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+  timeZone: WITA_TIMEZONE,
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
+const HARI_TANGGAL_WITA_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+  timeZone: WITA_TIMEZONE,
+  weekday: "long",
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
+const INPUT_DATE_WITA_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: WITA_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 export function formatRupiah(amount: number): string {
   const safe = Math.round(amount);
   const abs = Math.abs(safe);
-  const formatted = new Intl.NumberFormat("id-ID", {
-    maximumFractionDigits: 0,
-  }).format(abs);
+  const formatted = IDR_FORMATTER.format(abs);
   return safe < 0 ? `-Rp${formatted}` : `Rp${formatted}`;
 }
 
 export function formatSignedRupiah(amount: number, type: "DEBIT" | "KREDIT"): string {
-  const formatted = new Intl.NumberFormat("id-ID", {
-    maximumFractionDigits: 0,
-  }).format(Math.abs(Math.round(amount)));
+  const formatted = IDR_FORMATTER.format(Math.abs(Math.round(amount)));
   return type === "DEBIT" ? `+ Rp${formatted}` : `- Rp${formatted}`;
 }
 
 export function formatJamWITA(date: Date | string): string {
   const d = typeof date === "string" ? new Date(date) : date;
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: WITA_TIMEZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(d);
-  return parts;
+  return JAM_WITA_FORMATTER.format(d);
 }
 
 export function formatTanggalWITA(date: Date | string): string {
   const d = typeof date === "string" ? new Date(date) : date;
-  return new Intl.DateTimeFormat("id-ID", {
-    timeZone: WITA_TIMEZONE,
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(d);
+  return TANGGAL_WITA_FORMATTER.format(d);
 }
 
 export function formatHariTanggalWITA(date: Date | string): string {
   const d = typeof date === "string" ? new Date(date) : date;
-  return new Intl.DateTimeFormat("id-ID", {
-    timeZone: WITA_TIMEZONE,
-    weekday: "long",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(d);
+  return HARI_TANGGAL_WITA_FORMATTER.format(d);
 }
 
 export function formatTanggalInputWITA(date: Date | string): string {
   const d = typeof date === "string" ? new Date(date) : date;
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: WITA_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(d);
+  const parts = INPUT_DATE_WITA_FORMATTER.formatToParts(d);
   const y = parts.find((p) => p.type === "year")?.value ?? "2026";
   const m = parts.find((p) => p.type === "month")?.value ?? "01";
   const day = parts.find((p) => p.type === "day")?.value ?? "01";
@@ -90,39 +97,21 @@ export interface WITADateParts {
   isoWeekday: number;
 }
 
-const WEEKDAY_MAP: Record<string, number> = {
-  Mon: 1,
-  Tue: 2,
-  Wed: 3,
-  Thu: 4,
-  Fri: 5,
-  Sat: 6,
-  Sun: 7,
-};
+const WITA_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 export function getWITADateParts(date: Date): WITADateParts {
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: WITA_TIMEZONE,
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "numeric",
-    second: "numeric",
-    weekday: "short",
-    hour12: false,
-  });
-  const parts = fmt.formatToParts(date);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "0";
-  const rawHour = Number(get("hour"));
+  // WITA (Asia/Makassar) is permanently UTC+8 with no DST.
+  // Pure UTC offset arithmetic avoids allocating Intl.DateTimeFormat per minute in tight loops.
+  const shifted = new Date(date.getTime() + WITA_OFFSET_MS);
+  const utcDay = shifted.getUTCDay(); // 0 = Sun .. 6 = Sat
   return {
-    year: Number(get("year")),
-    month: Number(get("month")),
-    day: Number(get("day")),
-    hour: rawHour === 24 ? 0 : rawHour,
-    minute: Number(get("minute")),
-    second: Number(get("second")),
-    isoWeekday: WEEKDAY_MAP[get("weekday")] ?? 1,
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+    hour: shifted.getUTCHours(),
+    minute: shifted.getUTCMinutes(),
+    second: shifted.getUTCSeconds(),
+    isoWeekday: utcDay === 0 ? 7 : utcDay,
   };
 }
 

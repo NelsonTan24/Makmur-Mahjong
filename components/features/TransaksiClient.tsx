@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ReceiptText,
   Printer,
@@ -88,9 +88,12 @@ export function TransaksiClient({
 
   const [tab, setTab] = useState<"ALL" | "UNPAID" | "PAID">("ALL");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(initialCounts.all);
+  const isInitialMount = useRef(true);
+  const fetchAbortRef = useRef<AbortController | null>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(preselectedId ?? null);
 
@@ -117,31 +120,51 @@ export function TransaksiClient({
   const canDiscount = can(userRole, "transaction:discount");
   const canVoid = can(userRole, "transaction:void");
 
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
   const fetchTransactions = useCallback(async () => {
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
     const params = new URLSearchParams({
       status: tab,
-      q: query,
+      q: debouncedQuery,
       page: String(page),
     });
-    const res = await fetch(`/api/transactions?${params.toString()}`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
-      const json = (await res.json()) as {
-        transactions: TransactionRow[];
-        counts: { all: number; unpaid: number; paid: number };
-        pagination: { totalPages: number; totalItems: number };
-        businessInfo: BusinessInfo;
-      };
-      setTransactions(json.transactions);
-      setCounts(json.counts);
-      setTotalPages(json.pagination.totalPages);
-      setTotalItems(json.pagination.totalItems);
-      setBusinessInfo(json.businessInfo);
+    try {
+      const res = await fetch(`/api/transactions?${params.toString()}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          transactions: TransactionRow[];
+          counts: { all: number; unpaid: number; paid: number };
+          pagination: { totalPages: number; totalItems: number };
+          businessInfo: BusinessInfo;
+        };
+        setTransactions(json.transactions);
+        setCounts(json.counts);
+        setTotalPages(json.pagination.totalPages);
+        setTotalItems(json.pagination.totalItems);
+        setBusinessInfo(json.businessInfo);
+      }
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        // ignore transient network errors
+      }
     }
-  }, [tab, query, page]);
+  }, [tab, debouncedQuery, page]);
 
   useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
     void fetchTransactions();
   }, [fetchTransactions]);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   AlertCircle,
@@ -185,39 +185,57 @@ export function PemesananClient({
   const [editNotes, setEditNotes] = useState("");
   const [editSubmitting, setEditSubmitting] = useState(false);
 
+  const isInitialFilterMount = useRef(true);
+  const listAbortRef = useRef<AbortController | null>(null);
+
   useEffect(() => {
-    const id = setInterval(() => setNowMs((p) => p + 1000), 1000);
+    const id = setInterval(() => setNowMs((p) => p + 15_000), 15_000);
     return () => clearInterval(id);
   }, []);
 
   const refreshReservations = useCallback(async () => {
+    listAbortRef.current?.abort();
+    const controller = new AbortController();
+    listAbortRef.current = controller;
+
     const params = new URLSearchParams();
     if (filterDate) params.set("date", filterDate);
     if (filterTableId !== "ALL") params.set("tableId", filterTableId);
     if (showCancelledOnly) params.set("includeCancelled", "1");
 
-    const res = await fetch(`/api/reservations?${params.toString()}`, {
-      cache: "no-store",
-    });
-    if (res.ok) {
-      const json = (await res.json()) as {
-        serverTimeMs: number;
-        reservations: ReservationItem[];
-        pendingCancelRequests?: ReservationItem[];
-        tables: TableOption[];
-        customers: CustomerOption[];
-      };
-      setReservations(json.reservations);
-      if (json.pendingCancelRequests) {
-        setPendingRequests(json.pendingCancelRequests);
+    try {
+      const res = await fetch(`/api/reservations?${params.toString()}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          serverTimeMs: number;
+          reservations: ReservationItem[];
+          pendingCancelRequests?: ReservationItem[];
+          tables: TableOption[];
+          customers: CustomerOption[];
+        };
+        setReservations(json.reservations);
+        if (json.pendingCancelRequests) {
+          setPendingRequests(json.pendingCancelRequests);
+        }
+        setTables(json.tables);
+        setCustomers(json.customers);
+        setNowMs(json.serverTimeMs);
       }
-      setTables(json.tables);
-      setCustomers(json.customers);
-      setNowMs(json.serverTimeMs);
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        // ignore transient errors
+      }
     }
   }, [filterDate, filterTableId, showCancelledOnly]);
 
   useEffect(() => {
+    if (isInitialFilterMount.current) {
+      isInitialFilterMount.current = false;
+      return;
+    }
     void refreshReservations();
   }, [refreshReservations]);
 
@@ -225,16 +243,18 @@ export function PemesananClient({
   useEffect(() => {
     if (selectedTableIds.length === 0 || !date || !startTime || durationMinutes < 60) {
       setAvailability(null);
+      setChecking(false);
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setChecking(true);
     const timer = setTimeout(async () => {
       try {
         const res = await fetch("/api/reservations/check", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             tableIds: selectedTableIds,
             date,
@@ -242,17 +262,21 @@ export function PemesananClient({
             durationMinutes,
           }),
         });
-        if (!cancelled && res.ok) {
+        if (!controller.signal.aborted && res.ok) {
           const json = (await res.json()) as AvailabilityResponse;
           setAvailability(json);
         }
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          // ignore transient errors
+        }
       } finally {
-        if (!cancelled) setChecking(false);
+        if (!controller.signal.aborted) setChecking(false);
       }
     }, 180);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [selectedTableIds, date, startTime, durationMinutes]);

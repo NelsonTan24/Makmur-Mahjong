@@ -13,38 +13,40 @@ export default async function DashboardPage() {
   const now = new Date();
   await syncReservationStatuses(now);
 
-  const settings = await getSystemSettings();
-  const happyHourActive = isHappyHourNow(now, toTariffConfig(settings));
-
-  const tables = await prisma.mahjongTable.findMany({
-    where: { isActive: true },
-    orderBy: { number: "asc" },
-    include: {
-      reservations: {
-        where: {
-          status: { in: ["ACTIVE", "SCHEDULED"] },
-          endTime: { gt: now },
-        },
-        orderBy: { startTime: "asc" },
-        include: {
-          customer: { select: { fullName: true } },
-          transaction: { select: { id: true, code: true, status: true } },
-        },
-      },
-    },
-  });
-
   const todayWitaStr = formatTanggalInputWITA(now);
   const startOfDayUtc = parseWITAToUtc(todayWitaStr, "00:00");
   const endOfDayUtc = new Date(startOfDayUtc.getTime() + 24 * 3600_000);
 
-  const todayPaid = await prisma.transaction.findMany({
-    where: {
-      status: "PAID",
-      paidAt: { gte: startOfDayUtc, lt: endOfDayUtc },
-    },
-    select: { totalAmount: true },
-  });
+  const [settings, tables, todayPaidAgg] = await Promise.all([
+    getSystemSettings(),
+    prisma.mahjongTable.findMany({
+      where: { isActive: true },
+      orderBy: { number: "asc" },
+      include: {
+        reservations: {
+          where: {
+            status: { in: ["ACTIVE", "SCHEDULED"] },
+            endTime: { gt: now },
+          },
+          orderBy: { startTime: "asc" },
+          include: {
+            customer: { select: { fullName: true } },
+            transaction: { select: { id: true, code: true, status: true } },
+          },
+        },
+      },
+    }),
+    prisma.transaction.aggregate({
+      where: {
+        status: "PAID",
+        paidAt: { gte: startOfDayUtc, lt: endOfDayUtc },
+      },
+      _sum: { totalAmount: true },
+      _count: { _all: true },
+    }),
+  ]);
+
+  const happyHourActive = isHappyHourNow(now, toTariffConfig(settings));
 
   const formattedTables: DashboardPayload["tables"] = tables.map((t) => {
     const activeRes = t.reservations.find(
@@ -127,8 +129,8 @@ export default async function DashboardPage() {
       maintenanceNames: maintenanceTables.map(
         (t) => `${t.name}${t.maintenanceNote ? ` (${t.maintenanceNote})` : ""}`
       ),
-      todayIncome: todayPaid.reduce((s, t) => s + t.totalAmount, 0),
-      todayPaidCount: todayPaid.length,
+      todayIncome: todayPaidAgg._sum.totalAmount ?? 0,
+      todayPaidCount: todayPaidAgg._count._all,
     },
     tables: formattedTables,
   };
