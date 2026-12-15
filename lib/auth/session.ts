@@ -16,7 +16,6 @@ export interface AuthenticatedUser {
   fullName: string;
   username: string;
   role: RoleType;
-  customerId: string | null;
   isActive: boolean;
   mustChangePassword: boolean;
   sessionId: string;
@@ -115,7 +114,6 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
     fullName: session.user.fullName,
     username: session.user.username,
     role: session.user.role as RoleType,
-    customerId: session.user.customerId ?? null,
     isActive: session.user.isActive,
     mustChangePassword: session.user.mustChangePassword,
     sessionId: session.id,

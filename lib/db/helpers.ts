@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import type { Prisma } from "@/lib/generated/prisma";
 import { DEFAULT_TARIFF_CONFIG, type TariffConfig } from "@/lib/tarif/hitungTarif";
 
 export async function getSystemSettings() {
@@ -65,24 +66,25 @@ function extractNumericSuffix(code: string, prefix: string): number {
 }
 
 export async function generateNextCode(
-  model: "reservation" | "transaction" | "customer" | "user"
+  model: "reservation" | "transaction" | "customer" | "user",
+  db: Prisma.TransactionClient | typeof prisma = prisma
 ): Promise<string> {
   if (model === "reservation") {
-    const rows = await prisma.reservation.findMany({ select: { code: true } });
+    const rows = await db.reservation.findMany({ select: { code: true } });
     const max = rows.reduce((m, r) => Math.max(m, extractNumericSuffix(r.code, "RES-")), 100);
     return `RES-${max + 1}`;
   }
   if (model === "transaction") {
-    const rows = await prisma.transaction.findMany({ select: { code: true } });
+    const rows = await db.transaction.findMany({ select: { code: true } });
     const max = rows.reduce((m, r) => Math.max(m, extractNumericSuffix(r.code, "TRX-")), 199);
     return `TRX-${max + 1}`;
   }
   if (model === "customer") {
-    const rows = await prisma.customer.findMany({ select: { code: true } });
+    const rows = await db.customer.findMany({ select: { code: true } });
     const max = rows.reduce((m, r) => Math.max(m, extractNumericSuffix(r.code, "CUST-")), 0);
     return `CUST-${String(max + 1).padStart(3, "0")}`;
   }
-  const rows = await prisma.user.findMany({ select: { code: true } });
+  const rows = await db.user.findMany({ select: { code: true } });
   const max = rows.reduce((m, r) => Math.max(m, extractNumericSuffix(r.code, "USR-")), 0);
   return `USR-${String(max + 1).padStart(2, "0")}`;
 }

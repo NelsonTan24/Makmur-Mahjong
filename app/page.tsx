@@ -1,5 +1,4 @@
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDefaultRoute } from "@/lib/auth/permissions";
 import { getPublicTableAvailability } from "@/lib/services/portal-service";
 import { LandingClient } from "@/components/features/LandingClient";
 
@@ -19,7 +18,6 @@ export default async function RootLandingPage() {
           ? {
               fullName: user.fullName,
               role: user.role,
-              defaultRoute: getDefaultRoute(user.role),
             }
           : null
       }

@@ -196,8 +196,8 @@ export async function createReservationAtomic(params: {
       }
 
       const tarif = hitungTarif(startUtc, endUtc, tariffConfig, table.hourlyRate);
-      const resCode = await generateNextCode("reservation");
-      const trxCode = await generateNextCode("transaction");
+      const resCode = await generateNextCode("reservation", tx);
+      const trxCode = await generateNextCode("transaction", tx);
 
       const initialStatus =
         startUtc <= now && endUtc > now ? "ACTIVE" : "SCHEDULED";
@@ -252,7 +252,7 @@ export async function createReservationAtomic(params: {
       });
 
       return { reservation, transaction };
-    });
+    }, { timeout: 15000 });
 
     await writeAuditLog({
       userId: params.actorUserId,

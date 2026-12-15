@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 import { MakmurLogo } from "@/components/ui/MakmurLogo";
-import { TextSizeSlider } from "@/components/ui/TextSizeSlider";
 import { LiveClockWITA } from "@/components/ui/LiveClockWITA";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -350,8 +349,6 @@ export function AppShell({
                   </div>
                 )}
               </div>
-
-              <TextSizeSlider />
 
               <div className="hidden sm:block pl-1">
                 <LiveClockWITA initialServerTimeMs={serverTimeMs} />

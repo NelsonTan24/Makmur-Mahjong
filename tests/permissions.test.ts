@@ -38,18 +38,6 @@ describe("RBAC Permission Matrix", () => {
     expect(can("MANAGER", "transaction:void")).toBe(true);
     expect(can("MANAGER", "user:manage")).toBe(false);
     expect(can("MANAGER", "settings:manage")).toBe(false);
-  });
-
-  it("isolates CUSTOMER to customer_portal permissions only and routes to /booking", () => {
-    expect(can("CUSTOMER", "customer_portal:read")).toBe(true);
-    expect(can("CUSTOMER", "customer_portal:book")).toBe(true);
-    expect(can("CUSTOMER", "dashboard:read")).toBe(false);
-    expect(can("CUSTOMER", "reservation:read")).toBe(false);
-    expect(can("CUSTOMER", "transaction:read")).toBe(false);
-    expect(can("CUSTOMER", "cashbook:read")).toBe(false);
-    expect(can("CUSTOMER", "customer:read")).toBe(false);
-    expect(can("CUSTOMER", "user:manage")).toBe(false);
-    expect(getDefaultRoute("CUSTOMER")).toBe("/booking");
-    expect(getDefaultRoute("CASHIER")).toBe("/dashboard");
+    expect(getDefaultRoute()).toBe("/dashboard");
   });
 });

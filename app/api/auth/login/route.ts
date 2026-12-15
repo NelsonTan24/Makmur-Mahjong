@@ -7,8 +7,6 @@ import {
   recordIpFailure,
   verifyPassword,
 } from "@/lib/auth/session";
-import { getDefaultRoute } from "@/lib/auth/permissions";
-import { normalizePhone } from "@/lib/format";
 import { loginSchema } from "@/lib/validators/schemas";
 import { writeAuditLog } from "@/lib/audit";
 
@@ -34,28 +32,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rawIdentifier = parsed.data.username.trim();
-    const username = rawIdentifier.toLowerCase();
-    let user = await prisma.user.findUnique({ where: { username } });
-
-    // Also allow login via registered WhatsApp / HP number for Customer accounts
-    if (!user && rawIdentifier.replace(/\D/g, "").length >= 9) {
-      const norm = normalizePhone(rawIdentifier);
-      const cust = await prisma.customer.findUnique({
-        where: { phoneNormalized: norm.normalized },
-        include: { user: true },
-      });
-      if (cust?.user) {
-        user = cust.user;
-      }
-    }
+    const username = parsed.data.username.trim().toLowerCase();
+    const user = await prisma.user.findUnique({ where: { username } });
 
     const now = new Date();
 
     if (!user) {
       recordIpFailure(ip);
       return NextResponse.json(
-        { error: "Username / nomor HP atau password tidak sesuai." },
+        { error: "Username atau password tidak sesuai." },
         { status: 401 }
       );
     }
@@ -82,7 +67,7 @@ export async function POST(req: NextRequest) {
         },
       });
       return NextResponse.json(
-        { error: "Username / nomor HP atau password tidak sesuai." },
+        { error: "Username atau password tidak sesuai." },
         { status: 401 }
       );
     }
@@ -123,10 +108,9 @@ export async function POST(req: NextRequest) {
         fullName: user.fullName,
         username: user.username,
         role: user.role,
-        customerId: user.customerId,
         mustChangePassword: user.mustChangePassword,
       },
-      redirectTo: getDefaultRoute(user.role),
+      redirectTo: "/dashboard",
     });
   } catch {
     return NextResponse.json(

@@ -1,4 +1,4 @@
-export type RoleType = "OWNER" | "MANAGER" | "CASHIER" | "GAME_MASTER" | "CUSTOMER";
+export type RoleType = "OWNER" | "MANAGER" | "CASHIER" | "GAME_MASTER";
 
 export type Permission =
   | "dashboard:read"
@@ -20,9 +20,7 @@ export type Permission =
   | "report:read"
   | "shift:close"
   | "settings:manage"
-  | "audit:read"
-  | "customer_portal:read"
-  | "customer_portal:book";
+  | "audit:read";
 
 const ROLE_PERMISSIONS: Record<RoleType, ReadonlySet<Permission>> = {
   OWNER: new Set<Permission>([
@@ -78,10 +76,6 @@ const ROLE_PERMISSIONS: Record<RoleType, ReadonlySet<Permission>> = {
     "dashboard:read",
     "table:status",
   ]),
-  CUSTOMER: new Set<Permission>([
-    "customer_portal:read",
-    "customer_portal:book",
-  ]),
 };
 
 export function can(role: RoleType | string | undefined | null, permission: Permission): boolean {
@@ -91,12 +85,7 @@ export function can(role: RoleType | string | undefined | null, permission: Perm
   return set.has(permission);
 }
 
-export function isStaffRole(role: RoleType | string | undefined | null): boolean {
-  return Boolean(role && role !== "CUSTOMER");
-}
-
-export function getDefaultRoute(role: RoleType | string | undefined | null): string {
-  if (role === "CUSTOMER") return "/booking";
+export function getDefaultRoute(): string {
   return "/dashboard";
 }
 
@@ -110,8 +99,6 @@ export function getRoleLabel(role: RoleType | string): string {
       return "Kasir / Resepsionis";
     case "GAME_MASTER":
       return "Game Master";
-    case "CUSTOMER":
-      return "Pelanggan";
     default:
       return role;
   }

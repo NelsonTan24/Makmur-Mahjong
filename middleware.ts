@@ -9,7 +9,6 @@ const PROTECTED_PREFIXES = [
   "/pengguna",
   "/laporan",
   "/pengaturan",
-  "/booking",
 ];
 
 export function middleware(request: NextRequest) {
@@ -40,6 +39,5 @@ export const config = {
     "/pengguna/:path*",
     "/laporan/:path*",
     "/pengaturan/:path*",
-    "/booking/:path*",
   ],
 };

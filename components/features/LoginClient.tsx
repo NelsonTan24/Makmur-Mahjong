@@ -12,7 +12,6 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { MakmurLogo } from "@/components/ui/MakmurLogo";
-import { TextSizeSlider } from "@/components/ui/TextSizeSlider";
 import { LiveClockWITA } from "@/components/ui/LiveClockWITA";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -51,22 +50,16 @@ export function LoginClient({
       const data = (await res.json()) as {
         error?: string;
         redirectTo?: string;
-        user?: { role: string };
       };
       if (!res.ok) {
         setError(data.error ?? "Login gagal. Periksa kembali username dan password.");
         return;
       }
 
-      const isCustomer = data.user?.role === "CUSTOMER";
-      let target = data.redirectTo ?? "/dashboard";
-      if (nextPath && nextPath.startsWith("/")) {
-        if (isCustomer && nextPath.startsWith("/booking")) {
-          target = nextPath;
-        } else if (!isCustomer && !nextPath.startsWith("/booking")) {
-          target = nextPath;
-        }
-      }
+      const target =
+        nextPath && nextPath.startsWith("/")
+          ? nextPath
+          : (data.redirectTo ?? "/dashboard");
 
       router.push(target);
       router.refresh();
@@ -97,7 +90,6 @@ export function LoginClient({
               <LiveClockWITA initialServerTimeMs={serverTimeMs} inline />
             </div>
           </div>
-          <TextSizeSlider />
         </div>
       </header>
 
@@ -110,7 +102,7 @@ export function LoginClient({
               <div>
                 <MakmurLogo />
                 <p className="mt-5 text-sm leading-relaxed text-surface/85">
-                  Sistem manajemen penyewaan meja Mahjong internal yang terstruktur, anti double booking, dan nyaman digunakan oleh Pelanggan, Kasir, maupun Pemilik.
+                  Sistem manajemen penyewaan meja Mahjong internal yang terstruktur, anti double booking, dan nyaman dibaca oleh Pemilik maupun Kasir.
                 </p>
 
                 <div className="mt-5 rounded-2xl border border-sidebar-border bg-sidebar-card p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
@@ -148,10 +140,10 @@ export function LoginClient({
             {/* Right Login Form */}
             <div className="p-7 sm:p-10 md:col-span-7 flex flex-col justify-center">
               <h1 className="text-2xl font-extrabold tracking-tight text-ink">
-                Masuk Akun Makmur Mahjong
+                Masuk Sistem Internal
               </h1>
               <p className="mt-1 text-sm text-ink-secondary">
-                Masukkan akun Pelanggan, Kasir, atau Pemilik yang terdaftar pada sistem.
+                Masukkan akun Pemilik, Manajer, Kasir, atau Game Master yang terdaftar pada sistem.
               </p>
 
               {error && (
@@ -170,14 +162,14 @@ export function LoginClient({
                     htmlFor="login-username"
                     className="mb-1.5 block text-xs font-bold text-ink"
                   >
-                    Username atau Nomor HP
+                    Username
                   </label>
                   <input
                     id="login-username"
                     type="text"
                     autoComplete="username"
                     required
-                    placeholder="Contoh: melani, 0812..., hendra, atau budi"
+                    placeholder="Contoh: hendra atau budi"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     className="w-full min-h-[46px] rounded-xl border border-line-input bg-surface px-4 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
@@ -233,20 +225,10 @@ export function LoginClient({
                 </Button>
               </form>
 
-              <div className="mt-4 rounded-xl border border-avail-border/40 bg-avail-bg/60 px-4 py-3 text-center text-xs text-ink">
-                Belum punya akun pelanggan untuk booking online?{" "}
-                <Link
-                  href="/signup"
-                  className="font-extrabold text-brand underline hover:text-brand-hover"
-                >
-                  Daftar Akun Sekarang
-                </Link>
-              </div>
-
-              <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-line-subtle bg-muted px-4 py-3 text-xs text-ink-secondary">
+              <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-line-subtle bg-muted px-4 py-3 text-xs text-ink-secondary">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
                 <span>
-                  Akun yang dinonaktifkan tidak dapat masuk. Hubungi kasir atau Owner jika akun Anda terkunci.
+                  Akses terbatas khusus karyawan &amp; pemilik aktif. Hubungi Owner jika akun belum terdaftar atau terkunci.
                 </span>
               </div>
             </div>
@@ -264,10 +246,10 @@ export function LoginClient({
           <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-info-heading" />
           <div className="space-y-2">
             <p className="font-bold text-info-heading">
-              Bantuan Reset Password Akun
+              Sistem internal tidak menggunakan reset via email.
             </p>
             <p className="text-xs leading-relaxed">
-              Silakan hubungi <strong>Kasir atau Owner Makmur Mahjong (Hotel Makmur, Tarakan)</strong> untuk melakukan reset password sementara melalui menu <strong>Manajemen Pengguna</strong>.
+              Silakan minta <strong>Owner / Pemilik (Bapak Hendra)</strong> untuk melakukan reset password sementara melalui menu <strong>Manajemen Pengguna</strong>. Setelah direset, Anda akan diminta membuat password baru saat login.
             </p>
           </div>
         </div>

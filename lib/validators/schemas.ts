@@ -1,44 +1,8 @@
 import { z } from "zod";
 
 export const loginSchema = z.object({
-  username: z.string().trim().min(1, "Username atau nomor HP wajib diisi."),
+  username: z.string().trim().min(1, "Username wajib diisi."),
   password: z.string().min(1, "Password wajib diisi."),
-});
-
-export const signupSchema = z
-  .object({
-    fullName: z.string().trim().min(2, "Nama lengkap minimal 2 karakter."),
-    phone: z.string().trim().min(9, "Nomor HP / WhatsApp minimal 9 digit."),
-    username: z
-      .string()
-      .trim()
-      .min(3, "Username minimal 3 karakter.")
-      .max(30, "Username maksimal 30 karakter.")
-      .regex(/^[a-z0-9_]+$/i, "Username hanya boleh huruf, angka, dan garis bawah."),
-    address: z.string().trim().max(200).optional().nullable(),
-    password: z.string().min(6, "Password minimal 6 karakter."),
-    confirmPassword: z.string().min(1, "Konfirmasi password wajib diisi."),
-  })
-  .refine((d) => d.password === d.confirmPassword, {
-    message: "Konfirmasi password tidak cocok.",
-    path: ["confirmPassword"],
-  });
-
-export const customerBookingSchema = z.object({
-  tableId: z.string().min(1, "Meja wajib dipilih."),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal tidak valid."),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/, "Format jam mulai tidak valid."),
-  durationMinutes: z.coerce
-    .number()
-    .int()
-    .min(60, "Durasi minimal 1 jam.")
-    .max(480, "Durasi booking online maksimal 8 jam."),
-});
-
-export const customerProfileSchema = z.object({
-  fullName: z.string().trim().min(2, "Nama lengkap minimal 2 karakter."),
-  phone: z.string().trim().min(9, "Nomor telepon minimal 9 digit."),
-  address: z.string().trim().max(200).optional().nullable(),
 });
 
 export const changePasswordSchema = z.object({
@@ -137,14 +101,14 @@ export const createUserSchema = z.object({
     .trim()
     .min(3, "Username minimal 3 karakter.")
     .regex(/^[a-z0-9_]+$/i, "Username hanya boleh huruf, angka, dan garis bawah."),
-  role: z.enum(["OWNER", "MANAGER", "CASHIER", "GAME_MASTER", "CUSTOMER"]),
+  role: z.enum(["OWNER", "MANAGER", "CASHIER", "GAME_MASTER"]),
   password: z.string().min(6, "Password awal minimal 6 karakter."),
   mustChangePassword: z.boolean().optional().default(true),
 });
 
 export const updateUserSchema = z.object({
   fullName: z.string().trim().min(2, "Nama lengkap wajib diisi."),
-  role: z.enum(["OWNER", "MANAGER", "CASHIER", "GAME_MASTER", "CUSTOMER"]),
+  role: z.enum(["OWNER", "MANAGER", "CASHIER", "GAME_MASTER"]),
 });
 
 export const resetPasswordSchema = z.object({

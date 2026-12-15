@@ -14,7 +14,7 @@ export interface UserRow {
   code: string;
   fullName: string;
   username: string;
-  role: "OWNER" | "MANAGER" | "CASHIER" | "GAME_MASTER" | "CUSTOMER";
+  role: "OWNER" | "MANAGER" | "CASHIER" | "GAME_MASTER";
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
@@ -30,7 +30,6 @@ export function PenggunaClient({
 }) {
   const { showToast } = useToast();
   const [users, setUsers] = useState<UserRow[]>(initialUsers);
-  const [roleFilter, setRoleFilter] = useState<"ALL" | "STAFF" | "CUSTOMER">("ALL");
 
   // Add User Modal
   const [addOpen, setAddOpen] = useState(false);
@@ -164,35 +163,11 @@ export function PenggunaClient({
         </div>
       </div>
 
-      {/* Header + Filter + Add Account CTA */}
+      {/* Header + Add Account CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-extrabold text-ink">
-            Daftar Akun Pengguna Sistem ({users.length} Akun)
-          </h2>
-          <div className="inline-flex rounded-xl border border-line-input bg-surface p-0.5 text-xs">
-            {(
-              [
-                ["ALL", "Semua"],
-                ["STAFF", "Staf Internal"],
-                ["CUSTOMER", "Pelanggan"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setRoleFilter(k)}
-                className={
-                  roleFilter === k
-                    ? "rounded-lg bg-brand px-3 py-1.5 font-bold text-surface"
-                    : "rounded-lg px-3 py-1.5 font-semibold text-ink-secondary hover:text-ink"
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <h2 className="text-lg font-extrabold text-ink">
+          Daftar Akun Pengguna Sistem ({users.length} Akun)
+        </h2>
         <Button onClick={() => setAddOpen(true)}>
           <Plus className="h-4 w-4" />
           Tambah Akun Baru
@@ -215,13 +190,7 @@ export function PenggunaClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-line-subtle">
-              {users
-                .filter((u) => {
-                  if (roleFilter === "STAFF") return u.role !== "CUSTOMER";
-                  if (roleFilter === "CUSTOMER") return u.role === "CUSTOMER";
-                  return true;
-                })
-                .map((u) => {
+              {users.map((u) => {
                 const isSelf = u.id === currentUserId;
                 return (
                   <tr key={u.id} className="hover:bg-muted/50">

@@ -2,19 +2,13 @@ import Link from "next/link";
 import { ShieldAlert, ArrowLeft } from "lucide-react";
 import { MakmurLogo } from "@/components/ui/MakmurLogo";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDefaultRoute } from "@/lib/auth/permissions";
 
 export const dynamic = "force-dynamic";
 
 export default async function ForbiddenPage() {
   const user = await getCurrentUser();
-  const backHref = user ? getDefaultRoute(user.role) : "/";
-  const backLabel =
-    user?.role === "CUSTOMER"
-      ? "Kembali ke Portal Booking"
-      : user
-        ? "Kembali ke Dashboard"
-        : "Kembali ke Beranda";
+  const backHref = user ? "/dashboard" : "/";
+  const backLabel = user ? "Kembali ke Dashboard" : "Kembali ke Beranda";
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 text-center">
@@ -27,7 +21,7 @@ export default async function ForbiddenPage() {
         </div>
         <h1 className="text-xl font-extrabold text-ink">403 — Akses Ditolak</h1>
         <p className="mt-2 text-sm text-ink-secondary">
-          Menu atau halaman ini khusus untuk peran tertentu. Silakan kembali ke halaman utama akun Anda.
+          Menu atau halaman ini khusus untuk peran tertentu (misalnya Owner / Pemilik). Hubungi Bapak Hendra jika Anda membutuhkan akses tambahan.
         </p>
         <Link
           href={backHref}

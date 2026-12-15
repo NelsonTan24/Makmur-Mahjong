@@ -128,24 +128,6 @@ async function main() {
     customers[c.code] = created;
   }
 
-  // Demo Customer Portal Account (USR-04: melani / makmur123)
-  await prisma.user.upsert({
-    where: { username: "melani" },
-    update: {},
-    create: {
-      code: "USR-04",
-      fullName: "Ibu Melani",
-      username: "melani",
-      passwordHash,
-      role: "CUSTOMER",
-      customerId: customers["CUST-001"]!.id,
-      isActive: true,
-      mustChangePassword: false,
-      lastLoginAt: new Date(Date.now() - 60 * 60 * 1000),
-      createdAt: new Date("2026-11-15T02:00:00Z"),
-    },
-  });
-
   // Only seed reservations/transactions/cashbook if empty
   const existingResCount = await prisma.reservation.count();
   if (existingResCount > 0) {

@@ -10,7 +10,6 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
-  UserPlus,
   LogIn,
   Wrench,
   CheckCircle2,
@@ -18,7 +17,6 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 import { MakmurLogo } from "@/components/ui/MakmurLogo";
-import { TextSizeSlider } from "@/components/ui/TextSizeSlider";
 import { LiveClockWITA } from "@/components/ui/LiveClockWITA";
 import { Badge } from "@/components/ui/Card";
 import { formatJamWITA, formatRupiah } from "@/lib/format";
@@ -27,7 +25,6 @@ import type { PublicAvailabilityPayload } from "@/lib/services/portal-service";
 interface LandingUserSummary {
   fullName: string;
   role: string;
-  defaultRoute: string;
 }
 
 export function LandingClient({
@@ -60,24 +57,15 @@ export function LandingClient({
     return () => clearInterval(id);
   }, [refreshAvailability]);
 
-  const bookingEntryHref = (tableId?: string) => {
-    const target = tableId ? `/booking?tableId=${tableId}` : "/booking";
-    if (currentUser) {
-      return currentUser.role === "CUSTOMER"
-        ? target
-        : tableId
-          ? `/pemesanan?tableId=${tableId}`
-          : "/dashboard";
-    }
-    return `/signup?next=${encodeURIComponent(target)}`;
-  };
-
   return (
     <div className="min-h-screen bg-canvas text-ink">
       {/* Sticky Top Navbar */}
       <header className="sticky top-0 z-40 border-b border-sidebar-border/40 bg-sidebar felt-texture text-surface shadow-[0_4px_14px_rgba(20,69,47,0.18)]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-8">
-          <Link href="/" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cream rounded-xl">
+          <Link
+            href="/"
+            className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cream"
+          >
             <MakmurLogo />
           </Link>
 
@@ -91,8 +79,8 @@ export function LandingClient({
             <a href="#tarif" className="hover:text-cream transition-colors">
               Tarif &amp; Promo
             </a>
-            <a href="#cara-booking" className="hover:text-cream transition-colors">
-              Cara Booking
+            <a href="#keunggulan" className="hover:text-cream transition-colors">
+              Fasilitas &amp; Layanan
             </a>
             <a href="#lokasi" className="hover:text-cream transition-colors">
               Lokasi &amp; Jam
@@ -100,35 +88,22 @@ export function LandingClient({
           </nav>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="hidden sm:block text-ink">
-              <TextSizeSlider />
-            </div>
-
             {currentUser ? (
               <Link
-                href={currentUser.defaultRoute}
+                href="/dashboard"
                 className="tile-btn inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-cream px-4 py-2 text-xs font-extrabold text-brand shadow-[0_3px_0_#D9C68A] hover:brightness-95"
               >
-                {currentUser.role === "CUSTOMER" ? "Portal Booking Saya" : "Buka Dashboard"}
+                Buka Dashboard
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             ) : (
-              <>
-                <Link
-                  href="/login"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-sidebar-border bg-sidebar-card px-4 py-2 text-xs font-bold text-surface hover:bg-brand-hover transition-colors"
-                >
-                  <LogIn className="h-3.5 w-3.5" />
-                  Masuk
-                </Link>
-                <Link
-                  href="/signup"
-                  className="tile-btn inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-cream px-4 py-2 text-xs font-extrabold text-brand shadow-[0_3px_0_#D9C68A] hover:brightness-95"
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  Daftar Akun
-                </Link>
-              </>
+              <Link
+                href="/login"
+                className="tile-btn inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-cream px-4 py-2 text-xs font-extrabold text-brand shadow-[0_3px_0_#D9C68A] hover:brightness-95"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Masuk Sistem
+              </Link>
             )}
           </div>
         </div>
@@ -146,33 +121,34 @@ export function LandingClient({
 
               <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-[42px]">
                 Ruang Bermain Mahjong Nyaman dengan{" "}
-                <span className="text-cream">Booking Meja Anti Bentrok</span>
+                <span className="text-cream">Ketersediaan Live 8 Meja</span>
               </h1>
 
               <p className="max-w-2xl text-sm leading-relaxed text-surface/85 sm:text-base">
-                Cek ketersediaan 8 meja Mahjong secara langsung, pilih jam bermain WITA sesuai jadwal Anda, dan dapatkan tarif otomatis Happy Hour Rp30.000/jam tanpa perlu antre di lokasi.
+                Pantau ketersediaan seluruh 8 meja Mahjong di Hotel Makmur Tarakan secara langsung, nikmati tarif hemat Happy Hour Rp30.000/jam pada hari kerja, dan bermain nyaman bersama Game Master kami.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link
-                  href={bookingEntryHref()}
+                <a
+                  href="#ketersediaan"
                   className="tile-btn inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-cream px-6 py-3 text-sm font-extrabold text-brand shadow-[0_4px_0_#D9C68A] hover:brightness-95"
                 >
                   <CalendarCheck2 className="h-4 w-4" />
-                  Booking Meja Sekarang
-                </Link>
-                <a
-                  href="#ketersediaan"
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-sidebar-border bg-sidebar-card px-5 py-3 text-sm font-bold text-surface hover:bg-brand-hover transition-colors"
-                >
                   Lihat Meja Tersedia
                 </a>
+                <Link
+                  href={currentUser ? "/dashboard" : "/login"}
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-sidebar-border bg-sidebar-card px-5 py-3 text-sm font-bold text-surface hover:bg-brand-hover transition-colors"
+                >
+                  <LogIn className="h-4 w-4" />
+                  {currentUser ? "Buka Dashboard Staf" : "Masuk Sistem Internal"}
+                </Link>
               </div>
 
               <div className="flex flex-wrap items-center gap-5 pt-2 text-xs font-semibold text-surface/80">
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-cream" />
-                  Anti Double Booking Real-Time
+                  Jadwal Terkelola Anti Double Booking
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Sparkles className="h-4 w-4 text-cream" />
@@ -258,7 +234,7 @@ export function LandingClient({
                 Ketersediaan 8 Meja Mahjong (Live)
               </h2>
               <p className="mt-1 text-sm text-ink-secondary">
-                Pilih meja yang tersedia untuk langsung melakukan pemesanan jadwal bermain.
+                Pantau status meja kosong, sedang digunakan, atau dalam perawatan secara real-time.
               </p>
             </div>
             <button
@@ -319,9 +295,10 @@ export function LandingClient({
                   <div className="mt-3 rounded-xl border border-line-subtle bg-surface p-3 text-xs shadow-[var(--shadow-flat)]">
                     {table.computedStatus === "AVAILABLE" && (
                       <>
-                        <div className="font-extrabold text-ink">Siap dibooking</div>
+                        <div className="font-extrabold text-ink">Siap digunakan</div>
                         <div className="mt-0.5 text-ink-secondary">
-                          Tersedia untuk jadwal sekarang &amp; mendatang
+                          {data.settings.happyHourStart.replace(":", ".")}–
+                          {data.settings.happyHourEnd.replace(":", ".")} Happy Hour Rp30rb
                         </div>
                       </>
                     )}
@@ -333,7 +310,7 @@ export function LandingClient({
                         <div className="mt-0.5 text-ink-secondary">
                           {table.availableAfterIso
                             ? `Kosong kembali sekitar pukul ${formatJamWITA(table.availableAfterIso)} WITA`
-                            : "Dapat dibooking untuk jam berikutnya"}
+                            : "Sedang terpakai"}
                         </div>
                       </>
                     )}
@@ -343,35 +320,24 @@ export function LandingClient({
                           {table.maintenanceNote || "Perawatan rutin meja"}
                         </div>
                         <div className="mt-0.5 text-ink-secondary">
-                          Sementara belum dapat dibooking
+                          Sementara tidak tersedia
                         </div>
                       </>
                     )}
                   </div>
                 </div>
 
-                <div className="mt-4">
-                  {table.computedStatus === "MAINTENANCE" ? (
-                    <div className="flex min-h-[42px] items-center justify-center rounded-xl border border-maint-border/50 bg-surface px-3 text-xs font-bold text-maint-text">
-                      Sedang Perawatan
-                    </div>
-                  ) : (
+                {currentUser && table.computedStatus === "AVAILABLE" && (
+                  <div className="mt-4">
                     <Link
-                      href={bookingEntryHref(table.id)}
-                      className={clsx(
-                        "tile-btn inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold",
-                        table.computedStatus === "AVAILABLE"
-                          ? "tile-btn-primary"
-                          : "tile-btn-outline border border-line-input text-ink"
-                      )}
+                      href={`/pemesanan?tableId=${table.id}`}
+                      className="tile-btn tile-btn-primary inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold"
                     >
                       <CalendarCheck2 className="h-3.5 w-3.5" />
-                      {table.computedStatus === "AVAILABLE"
-                        ? "Booking Meja Ini"
-                        : "Booking Jam Berikutnya"}
+                      Catat Pemesanan
                     </Link>
-                  )}
-                </div>
+                  </div>
+                )}
               </article>
             ))}
           </div>
@@ -403,7 +369,7 @@ export function LandingClient({
                 {data.settings.happyHourEnd.replace(":", ".")} WITA
               </h3>
               <p className="mt-1.5 text-sm text-ink-secondary">
-                Cocok untuk sesi santai siang hari bersama teman atau komunitas. Tarif promo langsung diterapkan otomatis saat Anda memilih jam mulai.
+                Cocok untuk sesi santai siang hari bersama teman atau komunitas. Tarif promo langsung diterapkan otomatis oleh resepsionis saat pencatatan sewa.
               </p>
             </div>
 
@@ -426,28 +392,28 @@ export function LandingClient({
           </div>
         </section>
 
-        {/* Cara Booking Online */}
-        <section id="cara-booking" className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
+        {/* Keunggulan & Fasilitas */}
+        <section id="keunggulan" className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
           <div className="rounded-3xl border border-line-subtle bg-surface p-6 shadow-[var(--shadow-raised)] sm:p-8">
             <h2 className="text-2xl font-extrabold tracking-tight text-ink">
-              Cara Booking Meja Online
+              Fasilitas &amp; Layanan Makmur Mahjong
             </h2>
             <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-3">
               {[
                 {
                   step: "01",
-                  title: "Buat Akun Pelanggan",
-                  desc: "Daftar cukup dengan nama, nomor WhatsApp, dan username dalam 30 detik. Jika pernah bermain sebelumnya, riwayat Anda otomatis terhubung.",
+                  title: "8 Meja Standar Berkualitas",
+                  desc: "Seluruh meja terawat rapi dengan pengecekan status berkala agar kenyamanan bermain selalu terjaga.",
                 },
                 {
                   step: "02",
-                  title: "Pilih Meja & Jadwal WITA",
-                  desc: "Pilih Meja 1–8, tanggal, jam mulai, dan durasi. Sistem langsung memastikan jadwal bebas bentrok dan menampilkan estimasi biaya.",
+                  title: "Reservasi Anti Double Booking",
+                  desc: "Jadwal dicatat oleh Kasir / Resepsionis dengan validasi otomatis sehingga tidak pernah terjadi jadwal bentrok.",
                 },
                 {
                   step: "03",
-                  title: "Datang & Bayar di Lokasi",
-                  desc: "Meja Anda terkunci aman atas nama Anda. Datang ke Hotel Makmur Tarakan, bermain nyaman, lalu selesaikan pembayaran Tunai atau Transfer di kasir.",
+                  title: "Game Master & Struk Transparan",
+                  desc: "Tersedia Game Master yang siap membantu pemain pemula, minuman ringan, serta struk pembayaran Tunai/Transfer yang jelas.",
                 },
               ].map((item) => (
                 <div
@@ -472,7 +438,7 @@ export function LandingClient({
         {/* Lokasi & CTA Footer */}
         <section id="lokasi" className="mx-auto max-w-7xl px-4 py-8 pb-14 sm:px-8">
           <div className="grid grid-cols-1 gap-6 rounded-3xl border border-line-subtle bg-surface p-6 shadow-[var(--shadow-raised)] md:grid-cols-12 md:items-center sm:p-8">
-            <div className="md:col-span-7 space-y-2">
+            <div className="md:col-span-8 space-y-2">
               <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand">
                 <MapPin className="h-4 w-4" />
                 Lokasi Kami
@@ -481,7 +447,7 @@ export function LandingClient({
                 {data.settings.businessName} — {data.settings.businessAddress}
               </h2>
               <p className="text-sm text-ink-secondary">
-                Tersedia 8 meja Mahjong standar berkualitas, ruangan nyaman, minuman &amp; snack, serta bantuan Game Master untuk pemula.
+                Datang langsung ke resepsionis Hotel Makmur Tarakan untuk menyewa meja atau melakukan reservasi jadwal bermain.
               </p>
               <div className="pt-2 flex flex-wrap gap-4 text-xs font-semibold text-ink">
                 <span className="inline-flex items-center gap-1.5">
@@ -495,20 +461,13 @@ export function LandingClient({
               </div>
             </div>
 
-            <div className="md:col-span-5 flex flex-col gap-3 sm:flex-row md:flex-col lg:flex-row md:justify-end">
+            <div className="md:col-span-4 flex md:justify-end">
               <Link
-                href="/signup"
-                className="tile-btn tile-btn-primary inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold"
-              >
-                <UserPlus className="h-4 w-4" />
-                Daftar &amp; Booking
-              </Link>
-              <Link
-                href="/login"
-                className="tile-btn tile-btn-outline inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-line-input px-5 text-sm font-bold text-ink"
+                href={currentUser ? "/dashboard" : "/login"}
+                className="tile-btn tile-btn-primary inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-6 text-sm font-bold"
               >
                 <LogIn className="h-4 w-4" />
-                Masuk Akun
+                {currentUser ? "Ke Dashboard Operasional" : "Masuk Sistem Internal"}
               </Link>
             </div>
           </div>
@@ -521,11 +480,8 @@ export function LandingClient({
             &copy; {new Date().getFullYear()} Makmur Mahjong — Hotel Makmur, Tarakan (WITA / UTC+8)
           </span>
           <div className="flex items-center gap-4 font-semibold">
-            <Link href="/login" className="hover:text-brand">
-              Login Pelanggan &amp; Staf
-            </Link>
-            <Link href="/signup" className="hover:text-brand">
-              Pendaftaran Pelanggan
+            <Link href={currentUser ? "/dashboard" : "/login"} className="hover:text-brand">
+              {currentUser ? "Dashboard Staf" : "Login Karyawan & Pemilik"}
             </Link>
           </div>
         </div>
